@@ -108,7 +108,7 @@ def _ps(*args):
 def _too_much(pid, *folders):
     """Why a running command must stop now, or an empty text."""
     ours, memory = {pid}, 0
-    rows = sorted(tuple(map(int, l.split())) for l in _ps("-Ao", "pid=,ppid=,pgid=,rss=") if len(l.split()) == 4)
+    rows = sorted(tuple(map(int, l.split())) for l in _ps("-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "rss=") if len(l.split()) == 4)
     more = True
     while more:
         new = {p for p, parent, group, _ in rows if parent in ours or group == pid} - ours
@@ -132,7 +132,7 @@ def _too_much(pid, *folders):
 def _sweep(scratch):
     """On a Mac, end programs that slipped out of the group. They carry the name of their scratch folder. On Linux, bubblewrap ends them all."""
     if sys.platform == "darwin":
-        for l in _ps("-xEwwo", "pid=,command="):
+        for l in _ps("-xEww", "-o", "pid=", "-o", "command="):
             if os.path.basename(scratch) in l:
                 try:
                     os.kill(int(l.split()[0]), signal.SIGKILL)
@@ -176,7 +176,7 @@ def problem():
         with tempfile.TemporaryDirectory() as t:
             code, out = _run([python(), "-c", "import sys; assert sys.version_info >= (3, 9); print('fine')"], t, 20)
             if code and sys.platform == "linux" and re.search(r"uid map|namespace|Permission denied|Operation not permitted|RTM_NEWADDR", out):
-                return "Your system does not let bubblewrap build the locked folder. Ubuntu 24.04 and newer need one more step: see Linux in the README."
+                return "Your system does not let bubblewrap build the locked folder. Ubuntu 24.04 and newer need one more step: see Linux in the README. (" + out.strip()[-200:] + ")"
             if code or "fine" not in out:
                 return "Python 3.9 or newer did not run in the locked folder: " + out.strip()[-300:]
             with tempfile.NamedTemporaryFile(dir=os.path.dirname(DATA), prefix=".aichess-probe-") as f:

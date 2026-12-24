@@ -11,6 +11,7 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = spawn('python3', ['play.py', '--mock', '--no-browser', '--port', PORT], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, AICHESS_DATA: TMP + '/data', AICHESS_CONFIG: TMP + '/settings.json' } });
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + TMP + '/chrome', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+process.on('exit', () => { chrome.kill(); game.kill(); }); // also after an error
 const port = await new Promise((r) => { let t = ''; chrome.stderr.on('data', (d) => { t += d; const m = t.match(/ws:\/\/[^:]+:(\d+)/); if (m) r(m[1]); }); });
 const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type == 'page');
 const ws = new WebSocket(tab.webSocketDebuggerUrl), calls = {}, frames = [];
@@ -74,13 +75,13 @@ if (KIND == 'promo') {
   await clear();
   while (!(await ev(over))) await wait(150);
   await wait(3200);
-  await card('<h2>Three ways in</h2><p><b>Play</b> with safe standard rules.<br><b>Watch</b> demos, or a computer play.<br><b>Create</b> with your own code, rules and models.</p>', 4600, 'move');
+  await card('<h2>Three ways in</h2><p><b>Play</b> with safe standard rules.<br><b>Watch</b> demos, or a computer play.<br><b>Create</b> your own: say what you want to build.</p>', 4600, 'move');
   await card('PARTY<h1>Find the king.</h1><p>Mac, Linux, Windows and Android. Free and open source.</p><code>github.com/tarakramr99-rgb/AI-chess</code>', 5200, 'win');
 } else {
   await card('PARTY<h1>How to play AI-chess</h1><p>Install it, connect an AI, find the king</p>', 3600, 'move');
   await card('<span class="num">1</span><h2>Download</h2><p>Open the newest release on GitHub and take the file for your system.</p><code>github.com/tarakramr99-rgb/AI-chess/releases</code>', 5200, 'move');
   await card('<span class="num">2</span><h2>Mac</h2><p>Open the .dmg and drag AI-chess to Applications.<br>The first time, macOS says it cannot check the app.<br>Go to <b>System Settings &gt; Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p>', 7000, 'move');
-  await card('<span class="num">2</span><h2>Linux</h2><p>Install two helpers, unpack the file and start it.</p><code>sudo apt install python3 bubblewrap git</code><code>./start-linux.sh</code>', 5600, 'move');
+  await card('<span class="num">2</span><h2>Linux</h2><p>Install two helpers, unpack the file and start it.</p><code>sudo apt install python3 bubblewrap git</code><code>./start-linux.sh</code><p>Ubuntu 24.04 and newer need one more line: see the README.</p>', 6200, 'move');
   await card('<span class="num">2</span><h2>Windows</h2><p>Install WSL once, in PowerShell as administrator. In the Ubuntu window that opens, install the helpers. Then unpack the .zip and double-click <b>start-windows.bat</b>.</p><code>wsl --install</code><code>sudo apt install python3 bubblewrap</code>', 7600, 'move');
   await card('<span class="num">2</span><h2>On a phone</h2><p><b>Android:</b> open the .apk file and allow the installation.<br><b>iPhone:</b> open this page in Safari, then choose Share and Add to Home Screen.</p><code>tarakramr99-rgb.github.io/AI-chess</code>', 6000, 'move');
   await card('<span class="num">3</span><h2>Connect an AI</h2><p>Do this once, in Setup.</p>', 2600, 'ask');
@@ -93,7 +94,11 @@ if (KIND == 'promo') {
   await type('name', 'Ann'); await wait(400);
   await say('Say how much you know, and the explanations will fit you.'); await wait(2800);
   await click('[data-who=pc]'); await say('Watch shows demo games. They need no AI.'); await wait(2600);
-  await click('[data-who=make]'); await say('Create is for your own code, your own rules and other models.'); await wait(2800);
+  await click('[data-who=make]'); await say('Create is for your own ideas and code.'); await wait(2000);
+  await click('[data-go=own]'); await say('Say what you want. An AI prepares the goal, a checklist and the rules.'); await type('wish', 'A small to-do list for the terminal'); await wait(1800);
+  // practice mode gives a fixed example, so show what a real AI suggested for this wish
+  await ev(`(() => { const real = api; api = async (p, b) => p == '/api/plan' ? { ...(await real(p, b)), name: 'To-do list', goal: 'A small to-do list that adds, shows and ticks off tasks.', points: ['I can add a task with one command', 'I can see all my tasks, numbered', 'I can mark a task as done'], checks: ['python3 -m unittest test_todo'], notes: '', why: 'Small enough for one short game: one program, one test file.' } : real(p, b); })()`);
+  await click('#plan', 700); await wait(900); await say('Change what you like, save it, and play. Or let a computer play it and join in.'); await wait(4600);
   await say('');
   await card('<span class="num">5</span><h2>Play</h2><p>A pawn asks what you want. Other pieces read, search, write and test.</p>', 3600, 'ask');
   await ev("$('card').dataset.x = 1");
@@ -102,6 +107,7 @@ if (KIND == 'promo') {
   await ev("Demo.play('win')"); await clear();
   for (let last = ''; !(await ev(over)); await wait(120)) { const st = await ev("$('caption').hidden ? '' : s?.status"); if (st != last) { last = st; await say(tips.find(([k]) => k == st)?.[1] || ''); } }
   await say(''); await wait(3600);
+  await card('<h2>Learn from every game</h2><p>The teacher explains each move, shows the better line and answers your questions.</p>', 4200, 'allow');
   await card('<span class="num">6</span><h2>No king?</h2><p>A faint king shows where he should have been.<br>You get three repairs, and you can rewind to any move.</p>', 5000, 'fail');
   await card('PARTY<h1>Your move.</h1><p>Questions or ideas? Open an issue on GitHub.</p>', 4600, 'win');
 }
