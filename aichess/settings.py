@@ -10,12 +10,16 @@ FILE = os.path.expanduser(os.environ.get("AICHESS_CONFIG", "~/.config/ai-chess/s
 LOCK = threading.RLock()
 CONNECTIONS = {
     "claude-code": {"name": "Claude Code (sign in with your Claude account)", "kind": "claude-code"},
+    "codex": {"name": "Codex (sign in with your ChatGPT account)", "kind": "codex"},
     "anthropic": {"name": "Anthropic API key", "kind": "anthropic", "url": "https://api.anthropic.com/v1", "env": "ANTHROPIC_API_KEY"},
     "openai": {"name": "OpenAI API key", "kind": "openai", "url": "https://api.openai.com/v1", "env": "OPENAI_API_KEY"},
+    "gemini": {"name": "Google Gemini API key", "kind": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "env": "GEMINI_API_KEY"},
+    "openrouter": {"name": "OpenRouter API key (many models, one key)", "kind": "openai", "url": "https://openrouter.ai/api/v1", "env": "OPENROUTER_API_KEY"},
     "ollama": {"name": "Ollama on this computer", "kind": "openai", "url": "http://localhost:11434/v1", "nokey": True},
     "lmstudio": {"name": "LM Studio on this computer", "kind": "openai", "url": "http://localhost:1234/v1", "nokey": True},
     "other": {"name": "Another OpenAI-compatible service", "kind": "openai", "url": "", "env": "AICHESS_API_KEY"},
 }
+HOME_CONNECTION = "claude-code"  # used until you choose another line-up
 ROLES = {"player": "White (chooses moves)", "pawn": "Pawns (ask you)", "piece": "Knights, bishops, rooks, queen (do the work)",
          "advisor": "Engine (grades and hints)", "judge": "Computer player (takes your seat)"}
 
@@ -57,14 +61,14 @@ def roles():
     mine, out = load()["roles"], {}
     for r in ROLES:
         m = mine.get(r) or {}
-        out[r] = {"connection": m.get("connection", "claude-code"), "model": m.get("model") or MODELS[r]}
+        out[r] = {"connection": m.get("connection", HOME_CONNECTION), "model": m.get("model") or MODELS[r]}
     return out
 
 
 def label(role):
     """Name shown in games. Claude models keep their plain name however you connect to them."""
     kind = CONNECTIONS[role["connection"]]["kind"]
-    return role["model"] if kind != "openai" else "%s:%s" % (role["connection"], role["model"])
+    return role["model"] if kind in ("claude-code", "anthropic") else "%s:%s" % (role["connection"], role["model"])
 
 
 def good_url(url):
@@ -83,7 +87,7 @@ def set_connection(cid, url=None, key=None):
     with LOCK:
         s = load()
         c = s["connections"].setdefault(cid, {})
-        if url is not None and cid != "anthropic":
+        if url is not None and cid in ("other", "ollama", "lmstudio"):
             url = good_url(url) if url.strip() else ""
             if url != (c.get("url") or CONNECTIONS[cid]["url"]):
                 c.pop("key", None)  # a key belongs to one address only
@@ -122,5 +126,5 @@ def view():
     for cid, c in CONNECTIONS.items():
         full = connection(cid)
         out.append({"id": cid, "name": c["name"], "kind": c["kind"], "url": full["url"], "has_key": bool(full["key"]),
-                    "needs_key": c["kind"] != "claude-code" and not c.get("nokey"), "url_editable": c["kind"] == "openai"})
+                    "needs_key": c["kind"] not in ("claude-code", "codex") and not c.get("nokey"), "url_editable": cid in ("other", "ollama", "lmstudio")})
     return {"connections": out, "roles": roles(), "role_names": ROLES, "recommended": MODELS}

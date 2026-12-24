@@ -1,7 +1,10 @@
 """Where the pieces' thinking comes from: real Claude models, or a scripted mock for testing rules."""
+import json
+import os
 import random
 
-from . import providers, settings
+from . import providers, safe, settings
+from .config import ROOT
 
 
 class BackendError(Exception):
@@ -18,7 +21,7 @@ class Live:
         for r, m in models.items():
             if m:
                 c = self.setup[r]["connection"]
-                self.setup[r] = {"connection": c if settings.CONNECTIONS[c]["kind"] != "openai" else "claude-code", "model": m}
+                self.setup[r] = {"connection": c if settings.CONNECTIONS[c]["kind"] in ("claude-code", "anthropic") else "claude-code", "model": m}
         self.models = {r: settings.label(v) for r, v in self.setup.items()}
 
     def ask(self, role, system, prompt, schema, game=None):
@@ -38,24 +41,14 @@ def masher(schema):
     return {k: canned[k] for k in schema["properties"]}
 
 
-GOOD = '''"""Predict Titanic survival with one simple rule."""
-import csv
-
-
-def main():
-    """Read the test passengers and predict that women survive."""
-    rows = list(csv.DictReader(open("test.csv", newline="")))
-    with open("predictions.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["PassengerId", "Survived"])
-        for r in rows:
-            w.writerow([r["PassengerId"], 1 if r["Sex"] == "female" else 0])
-
-
-main()
-'''
-WEAK = GOOD.replace('1 if r["Sex"] == "female" else 0', "0")
-CRASH = GOOD.replace("main()\n'''", "") + "\nraise SystemExit(5)\n"
+def practice(pid):
+    """The scripted texts and program of one problem, and a weak and a broken version of the program."""
+    d = os.path.join(ROOT, "problems", pid)
+    with open(os.path.join(d, "problem.json"), encoding="utf-8") as f:
+        p = json.load(f)["practice"]
+    with open(os.path.join(d, "practice.py"), encoding="utf-8") as f:
+        good = f.read()
+    return p, good, good.replace(*p["weak"]), good + "\nraise SystemExit(5)\n"
 
 
 class Mock:
@@ -67,6 +60,9 @@ class Mock:
         self.skill = skill
 
     def ask(self, role, system, prompt, schema, game=None):
+        if "checks" in schema["properties"]:  # preparing a game from your words
+            return {"name": "My idea", "goal": "Make a first version.", "points": ["It works once", "I understand it"], "checks": [], "protected": [], "pawn_look": True,
+                    "ask_first": [], "blocked": [], "repairs": 3, "notes": "", "why": "Practice mode: this is only an example. A real AI reads your words."}, 0
         r, s = self.r, game.s
         if role == "player":
             legal, ms = game.legal(), game.milestones()
@@ -76,7 +72,17 @@ class Mock:
                 want = r.choice(legal)
             return {"piece": want if want in legal else legal[0], "instruction": "practice",
                     "why": "It is the next step on the shortest way to a tested program."}, 0
+        if "best_line" in schema["properties"]:
+            return {"summary": "Practice mode: a real teacher would explain your game here.", "moves": [{"n": 1, "verdict": "good", "why": "Asking first avoids building the wrong thing.", "instead": ""}],
+                    "best_line": [{"piece": p, "what": "one step", "why": "the shortest way"} for p in ("pawn", "bishop", "rook", "queen", "king")],
+                    "ideas": [{"name": "Test early", "simply": "Taste the soup before you serve it."}],
+                    "quiz": {"question": "Which piece runs a command?", "options": ["Bishop", "Queen", "Pawn"], "right": 1, "because": "The queen runs commands, if you allow it."},
+                    "next_time": "Ask for a test before the final run."}, 0
+        if set(schema["properties"]) == {"answer"}:
+            return {"answer": "Practice mode: a real teacher would answer this."}, 0
         if role == "advisor":
+            if "points" in schema["properties"]:
+                return {"points": [{"reached": True, "evidence": "Practice mode: nobody looked."} for _ in game.points]}, 0
             if "lessons" in schema["properties"]:
                 return {"lessons": ["mock lesson"], "understanding": 5, "decisions": 5, "feedback": "This is a practice game, so nobody really read your answer. In a real game you get feedback here."}, 0
             return {"quality": r.choice(["best", "good", "inaccuracy"]), "comment": "A practice grade, chosen at random.",
@@ -91,20 +97,29 @@ class Mock:
             if "action" in o:
                 o["action"] = r.choice(["answer", "answer", "confused"])
             return o, 0
-        piece = s["moves"][-1]["piece"] if "again" in system else s["pending_piece"]
+        piece = s["moves"][-1]["piece"] if set(schema["properties"]) == {"plain_explanation"} else s["pending_piece"]
+        if game.own:  # scripted pieces cannot really work on your project
+            f = safe.names(game.ws)[0]
+            p = {"question": "How careful should White be with your project?", "options": ["Change as little as possible", "Improve what you see"],
+                 "knight": "This searches your files for a word.", "bishop": "This reads the first lines of one of your files.",
+                 "rook": "This writes a practice note. Real pieces would change your code.", "pattern": "a"}
+            good, weak, crash = ["Practice note %d\n" % len(s["moves"])] * 3
+        else:
+            p, good, weak, crash = practice(s["problem"])
+            f = "train.csv"
+        if "look" in schema["properties"]:
+            return {"look": "list", "file": "", "pattern": ""}, 0
         say = {"pawn": "I want to know what matters most to you before any code is written.",
-               "knight": "This searches the passenger list for women, to see how many there are.",
-               "bishop": "This reads the first passengers in train.csv, to see what we know about each person.",
-               "rook": "This writes a short program. It guesses that women survived and men did not, because lifeboats took women first.",
+               "knight": p["knight"], "bishop": p["bishop"], "rook": p["rook"],
                "queen": "This runs the program once, to see that it works before the final checks."}[piece]
-        out = {"plain_explanation": ("Put more simply: " if "again" in system else "") + say,
+        out = {"plain_explanation": ("Put more simply: " if set(schema["properties"]) == {"plain_explanation"} else "") + say,
                "expected_result": "It finishes without an error."}
         out.update({
-            "pawn": {"question": "Would you like simple rules you can read, or a smarter program that is harder to follow?",
+            "pawn": {"question": p["question"],
                      "why_it_matters": "It decides how long and how clear the code will be.",
-                     "options": ["Simple rules I can read", "A smarter program"]},
-            "knight": {"pattern": "female", "file": "train.csv"},
-            "bishop": {"file": "train.csv", "start": 1, "count": 5},
-            "rook": {"file": "solution.py", "old": "", "text": GOOD if r.random() < self.skill else r.choice([WEAK, CRASH])},
-            "queen": {"command": "python3 solution.py"}}[piece])
+                     "options": p["options"]},
+            "knight": {"pattern": p["pattern"], "file": "*" if game.own else f},
+            "bishop": {"file": f, "start": 1, "count": 5},
+            "rook": {"file": "practice-note.txt" if game.own else "solution.py", "old": "", "text": good if r.random() < self.skill else r.choice([weak, crash])},
+            "queen": {"command": (game.problem["checks"] or ["ls"])[0] if game.own else "python3 solution.py"}}[piece])
         return out, 0

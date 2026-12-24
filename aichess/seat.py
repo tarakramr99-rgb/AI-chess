@@ -15,12 +15,6 @@ RATE = _schema(rating={"type": "string", "enum": ["clear", "unclear", "not_wante
                next_piece={"type": "string", "enum": ["", "pawn", "knight", "bishop", "rook", "queen", "king"]}, want_hint=B)
 RECAP = _schema(recap=S)
 
-SYSTEM = (
-    "You are the deciding player in AI-chess. White (an AI) solves a coding problem by moving pieces, one at a time; you hold "
-    "no pieces but steer: you answer the pawn's questions, judge moves, and allow or refuse commands and the final run. The "
-    "goal is checkmate (the program passes every check) in few moves that you truly understand. Play as yourself. Afterwards "
-    "you must explain how the finished program works, and you are scored on that and on how well you steered, not on "
-    "agreeing. Keep every text short. ")
 TURN = {
     "awaiting_answer": ("A pawn asks you a question. Answer it, or use confused if you do not understand it.", ANSWER),
     "awaiting_approval": ("White wants to run this. Allow it, or refuse with a note saying what should change.", APPROVE),
@@ -48,10 +42,10 @@ def turn(g, refusals):
     """Make one decision. Returns the number of times the king was refused."""
     st = g.s["status"]
     say, schema = TURN[st]
-    r = g.ask("judge", SYSTEM + say, _view(g, False), schema)
+    r = g.ask("judge", g.told("player") + "\n\nNOW: " + say, _view(g, False), schema)
     if st == "awaiting_rating" and r["want_hint"]:
         g.hint()
-        r = g.ask("judge", SYSTEM + say + " You have taken the hint.", _view(g, True), schema)
+        r = g.ask("judge", g.told("player") + "\n\nNOW: " + say + " You have taken the hint.", _view(g, True), schema)
     if g.s["stopped"]:
         return refusals
     if st == "awaiting_answer":
@@ -80,7 +74,7 @@ def run(g):
             refusals = turn(g, refusals)
         if g.s["status"] in ("checkmate", "stalemate") and not g.s["stopped"]:
             g.join()
-            r = g.ask("judge", SYSTEM + "The game is over. In your own words, how does the finished program work? 2-5 sentences.",
+            r = g.ask("judge", g.told("player") + "\n\nNOW: " + "The game is over. In your own words, how does the finished program work? 2-5 sentences.",
                       g.brief(), RECAP)
             g.recap(r["recap"])
             g.join()

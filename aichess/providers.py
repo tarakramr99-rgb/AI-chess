@@ -1,10 +1,13 @@
 """Talk to a model and get back JSON that fits a schema. Standard library only."""
 import copy
+import functools
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -74,28 +77,47 @@ def find_json(text):
     return best
 
 
-def post(url, body, headers, name):
-    req = urllib.request.Request(url, json.dumps(body).encode(), dict(headers, **{"Content-Type": "application/json", "User-Agent": "ai-chess"}))
+def send(url, data, headers):
+    """The only place that reaches the internet. Returns (status, bytes)."""
+    req = urllib.request.Request(url, data, headers)
     try:
         with _open(req, timeout=TIMEOUT) as r:
-            return json.loads(r.read(20_000_000))
+            return 200, r.read(20_000_000)
     except urllib.error.HTTPError as e:
-        msg = e.read(3000).decode("utf-8", "replace")
+        return e.code, e.read(3000)
+
+
+def post(url, body, headers, name):
+    try:
+        code, raw = send(url, json.dumps(body).encode(), dict(headers, **{"Content-Type": "application/json", "User-Agent": "ai-chess"}))
+    except (urllib.error.URLError, OSError) as e:
+        raise ProviderError("%s cannot be reached: %s" % (name, getattr(e, "reason", e)))
+    if code != 200:
+        msg = raw.decode("utf-8", "replace")
         try:
             j = json.loads(msg)
             err = j.get("error", j)
             msg = err.get("message", msg) if isinstance(err, dict) else str(err)
         except (ValueError, AttributeError):
             pass
+        for v in " ".join(str(x) for x in headers.values()).split() + re.findall(r"[?&]key=([^&]+)", url):
+            if len(v) > 7:  # some services repeat the key in their error
+                msg = msg.replace(v, "(key)")
         why = {401: "The key was refused. ", 403: "Access was refused. ", 404: "The model or address was not found. ",
-               429: "Too many requests, or no credit left. "}.get(e.code, "")
-        x = ProviderError("%s: %s%s (HTTP %d)" % (name, why, msg[:300], e.code))
-        x.code = e.code
+               429: "Too many requests, or no credit left. "}.get(code, "")
+        x = ProviderError("%s: %s%s (HTTP %d)" % (name, why, msg[:300], code))
+        x.code = code
         raise x
-    except (urllib.error.URLError, OSError) as e:
-        raise ProviderError("%s cannot be reached: %s" % (name, getattr(e, "reason", e)))
+    try:
+        return json.loads(raw)
     except ValueError:
         raise ProviderError("%s sent an unreadable reply." % name)
+
+
+def use(read, wrote, cached=0, usd=0, window=0):
+    """What one call used. `read` counts everything the model had to read, including the part the service still had `cached`."""
+    n = lambda x: int(x) if isinstance(x, (int, float)) and x > 0 else 0
+    return {"read": n(read), "wrote": n(wrote), "cached": n(cached), "usd": float(usd or 0), "window": n(window)}
 
 
 def claude_code(c, model, system, prompt, schema):
@@ -114,7 +136,66 @@ def claude_code(c, model, system, prompt, schema):
         raise ProviderError("Claude Code gave no usable reply: " + (p.stderr or p.stdout)[-300:])
     if r.get("is_error") or not isinstance(r.get("structured_output"), dict):
         raise ProviderError("Claude Code: " + str(r.get("result") or r.get("subtype"))[:300])
-    return r["structured_output"], float(r.get("total_cost_usd") or 0)
+    u, windows = r.get("usage") or {}, [x.get("contextWindow") or 0 for x in (r.get("modelUsage") or {}).values()]
+    seen = [u.get(k) or 0 for k in ("cache_read_input_tokens", "input_tokens", "cache_creation_input_tokens")]
+    return r["structured_output"], use(sum(seen), u.get("output_tokens"), seen[0], r.get("total_cost_usd"), max(windows, default=0))
+
+
+# Everything in Codex that could act on this computer or reach the internet. The game wants an answer, nothing else.
+CODEX_OFF = ("shell_tool", "unified_exec", "view_image", "apps", "plugins", "hooks", "multi_agent", "browser_use", "memories")
+CODEX_ACTS = ("command_execution", "file_change", "mcp_tool_call", "web_search", "collab_tool_call")
+
+
+@functools.lru_cache(maxsize=1)
+def _codex_ready(minute):
+    try:
+        return bool(shutil.which("codex")) and subprocess.run(["codex", "login", "status"], capture_output=True, timeout=15, stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def codex_ready():
+    """Installed and signed in? Remembered for a few seconds."""
+    return _codex_ready(int(time.time() // 10))
+
+
+def codex(c, model, system, prompt, schema):
+    if not shutil.which("codex"):
+        raise ProviderError("Codex is not installed. See Setup.")
+    with tempfile.TemporaryDirectory() as t:
+        with open(os.path.join(t, "schema.json"), "w") as f:
+            json.dump(strict(schema), f)
+        cmd = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--json",
+               "--output-schema", os.path.join(t, "schema.json"), "--output-last-message", os.path.join(t, "reply.json"),
+               "-c", 'web_search="disabled"', "-c", "developer_instructions=" + json.dumps(system)]
+        for x in CODEX_OFF:
+            cmd += ["-c", "features.%s=false" % x]
+        if model != "default":
+            cmd += ["--model", model]
+        try:
+            p = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, cwd=t, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise ProviderError("Codex took longer than 3 minutes.")
+        why, used = "", {}
+        for line in p.stdout.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if (e.get("item") or {}).get("type") in CODEX_ACTS:
+                raise ProviderError("Codex tried to act by itself instead of answering, so its reply was not used.")
+            if e.get("type") == "turn.completed":
+                used = e.get("usage") or {}
+            if e.get("type") in ("error", "turn.failed"):
+                why = str(e.get("message") or (e.get("error") or {}).get("message") or "")
+        try:
+            with open(os.path.join(t, "reply.json"), encoding="utf-8") as f:
+                reply = f.read()
+        except OSError:
+            reply = ""
+    if p.returncode or not reply.strip():
+        raise ProviderError("Codex gave no usable reply: " + (why or p.stderr)[-300:])
+    return find_json(reply), use(used.get("input_tokens"), used.get("output_tokens"), used.get("cached_input_tokens"))
 
 
 def anthropic(c, model, system, prompt, schema):
@@ -126,14 +207,16 @@ def anthropic(c, model, system, prompt, schema):
         {"x-api-key": c["key"], "anthropic-version": "2026-10-21"}, "Anthropic")
     if r.get("stop_reason") in ("refusal", "max_tokens"):
         raise ProviderError("Anthropic: the reply stopped early (%s)." % r["stop_reason"])
-    return find_json("".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")), 0
+    u = r.get("usage") or {}
+    seen = [u.get(k) or 0 for k in ("cache_read_input_tokens", "input_tokens", "cache_creation_input_tokens")]
+    return find_json("".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")), use(sum(seen), u.get("output_tokens"), seen[0])
 
 
 def openai(c, model, system, prompt, schema):
     if not c["url"]:
         raise ProviderError("The address of the service is missing. Add it in Setup.")
-    if not c["key"] and c["id"] == "openai":
-        raise ProviderError("The OpenAI API key is missing. Add it in Setup.")
+    if not c["key"] and c.get("env") and c["id"] != "other":
+        raise ProviderError("The key for %s is missing. Add it in Setup." % c["name"])
     head = {"Authorization": "Bearer " + c["key"]} if c["key"] else {}
     body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "response_format": {"type": "json_schema", "json_schema": {"name": "move", "strict": True, "schema": strict(schema)}}}
@@ -147,23 +230,26 @@ def openai(c, model, system, prompt, schema):
         body["messages"][0]["content"] += "\nReply with ONE JSON object only, no other text, that fits this JSON schema:\n" + json.dumps(strict(schema))
         r = post(c["url"] + "/chat/completions", body, head, c["name"])
     try:
-        return find_json(r["choices"][0]["message"]["content"] or ""), 0
+        u = r.get("usage") or {}
+        return find_json(r["choices"][0]["message"]["content"] or ""), use(
+            u.get("prompt_tokens"), u.get("completion_tokens"), (u.get("prompt_tokens_details") or {}).get("cached_tokens"))
     except (KeyError, IndexError, TypeError):
         raise ProviderError("%s sent an unexpected reply." % c["name"])
 
 
-CALL = {"claude-code": claude_code, "anthropic": anthropic, "openai": openai}
+CALL = {"claude-code": claude_code, "codex": codex, "anthropic": anthropic, "openai": openai}
 
 
 def ask(c, model, system, prompt, schema):
-    """One valid answer and its list-price cost (0 if unknown). Tries once more if the answer does not fit."""
-    cost, more = 0, ""
+    """One valid answer and what it used (usd is 0 if unknown). Tries once more if the answer does not fit."""
+    total, more = dict(use(0, 0), tries=0), ""
     for _ in range(2):
         try:
-            v, usd = CALL[c["kind"]](c, model, system, prompt + more, schema)
-            cost += usd
+            total["tries"] += 1
+            v, u = CALL[c["kind"]](c, model, system, prompt + more, schema)
+            total.update({k: total[k] + u[k] for k in ("read", "wrote", "cached", "usd")}, window=u["window"])
             check(schema, v)
-            return v, cost
+            return v, total
         except ValueError as e:
             more = "\n\nYour previous reply was not usable: %s. Reply again and follow the format exactly." % e
             why = str(e)

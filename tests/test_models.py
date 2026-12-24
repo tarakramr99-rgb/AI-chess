@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TMP = tempfile.TemporaryDirectory()
@@ -95,6 +96,34 @@ class Models(unittest.TestCase):
         for bad in ("http://example.com/v1", "file:///etc/passwd", "https://u:p@x.com"):
             self.assertRaises(ValueError, settings.set_connection, "other", bad)
 
+    def test_codex(self):
+        """A stand-in for the real program, which prints events and writes its last message to a file."""
+        with tempfile.TemporaryDirectory() as t:
+            fake = os.path.join(t, "codex")
+            with open(fake, "w") as f:
+                f.write("""#!%s
+import json, os, sys
+a = sys.argv
+if a[1:] == ["login", "status"]: sys.exit(0)
+json.dump({"args": a, "in": sys.stdin.read(), "schema": json.load(open(a[a.index("--output-schema") + 1]))}, open(os.path.join(os.path.dirname(a[0]), "seen"), "w"))
+print(json.dumps({"type": "item.completed", "item": {"type": os.environ.get("FAKE_ITEM", "agent_message")}}))
+open(a[a.index("--output-last-message") + 1], "w").write('%s')
+""" % (sys.executable, GOOD))
+            os.chmod(fake, 0o755)
+            c = {"id": "codex", "name": "Codex", "kind": "codex", "url": "", "key": ""}
+            with mock.patch.dict(os.environ, {"PATH": t + ":" + os.environ["PATH"]}):
+                providers._codex_ready.cache_clear()
+                self.assertTrue(providers.codex_ready())
+                self.assertEqual(providers.ask(c, "default", "sys", "hello", SCHEMA)[0], {"n": 3, "w": "a"})
+                with open(os.path.join(t, "seen")) as f:
+                    seen = json.load(f)
+                self.assertEqual((seen["in"], "--model" in seen["args"], seen["schema"]["additionalProperties"]), ("hello", False, False))
+                self.assertIn("features.shell_tool=false", seen["args"])
+                with mock.patch.dict(os.environ, {"FAKE_ITEM": "command_execution"}), self.assertRaisesRegex(providers.ProviderError, "by itself"):
+                    providers.ask(c, "x", "sys", "hello", SCHEMA)
+            providers._codex_ready.cache_clear()
+        self.assertEqual(settings.label({"connection": "codex", "model": "default"}), "codex:default")  # never mistaken for a Claude model
+
     def test_roles(self):
         settings.set_roles({"pawn": {"connection": "ollama", "model": "llama3.1"}})
         b = Live()
@@ -102,6 +131,39 @@ class Models(unittest.TestCase):
         self.assertNotIn("http", json.dumps(b.setup))
         settings.reset_roles()
         self.assertRaises(ValueError, settings.set_roles, {"pawn": {"connection": "ollama", "model": "--flag"}})
+
+
+class Usage(unittest.TestCase):
+    """What the calls used is read from every service's own words, and ends up in the game."""
+    def test_each_service(self):
+        c = {"id": "x", "name": "x", "kind": "openai", "url": "http://x", "key": "k", "env": None}
+        a = {"content": [{"type": "text", "text": GOOD}], "usage": {"input_tokens": 5, "cache_read_input_tokens": 80, "cache_creation_input_tokens": 15, "output_tokens": 7}}
+        o = {"choices": [{"message": {"content": GOOD}}], "usage": {"prompt_tokens": 100, "completion_tokens": 7, "prompt_tokens_details": {"cached_tokens": 80}}}
+        none = {"choices": [{"message": {"content": GOOD}}]}
+        for kind, body, want in (("anthropic", a, (100, 7, 80)), ("openai", o, (100, 7, 80)), ("openai", none, (0, 0, 0))):
+            with mock.patch.object(providers, "send", lambda *_: (200, json.dumps(body).encode())):
+                u = providers.ask(dict(c, kind=kind), "m", "s", "p", SCHEMA)[1]
+            self.assertEqual((u["read"], u["wrote"], u["cached"], u["tries"]), want + (1,), kind)
+
+    def test_a_game_adds_up(self):
+        from aichess.backend import Mock
+        from aichess.game import Game
+
+        class Counted(Mock):
+            def ask(self, role, *a, **k):
+                return super().ask(role, *a, **k)[0], {"read": 100, "wrote": 10, "cached": 50, "usd": .01, "window": 1000, "tries": 1}
+        g = Game.new(Counted(0, 1), judge="computer", sync=True)
+        g.go()
+        while g.s["status"].startswith("awaiting"):
+            {"awaiting_answer": lambda: g.answer("x"), "awaiting_approval": lambda: g.approve(True), "awaiting_rating": lambda: g.rate("clear")}[g.s["status"]]()
+        self.assertEqual(g.s["status"], "checkmate")
+        u = g.s["use"]
+        calls = sum(x["calls"] for x in u["roles"].values())
+        self.assertEqual(sum(u["moves"].values()), 110 * calls)
+        self.assertEqual(u["context"], {"read": 100, "window": 1000})
+        self.assertAlmostEqual(g.s["cost"], .01 * calls, 4)
+        self.assertEqual(g.s["result"]["tokens"], 110 * (calls - u["roles"]["advisor"]["calls"]))
+        self.assertEqual(g.s["result"]["tips"], [])
 
 
 if __name__ == "__main__":

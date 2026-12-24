@@ -1,0 +1,48 @@
+{
+  "id": "houses",
+  "title": "House prices: what is a home worth?",
+  "goal": "Estimate home prices: at most $50,000 off on average.",
+  "source": "1990 census data of California (Pace and Barry, 1997, StatLib), a classic for learning price prediction. 1,500 areas were drawn from the public file, without areas at the census price limit.",
+  "elo": 900,
+  "statement": "Predict house prices in California in 1990. Each row is one small area, not one house. Write ONE file, solution.py, that reads train.csv (1200 areas, with Price) and test.csv (300 areas, without Price) from its own folder and writes predictions.csv with the columns Id,Price, one row per test area. The columns are Longitude and Latitude (where it is), HouseAge (middle age of the homes in years), RoomsPerHome, PeoplePerHome, Income (middle yearly household income in dollars) and Price (middle home value in dollars). It must run with Python 3.9 and the standard library only (no pandas, numpy or sklearn), in under 60 seconds. On average, a prediction may be at most 50,000 dollars away from the real price. The file and every function need a docstring that a beginner can follow.",
+  "check": {
+    "id": "Id",
+    "target": "Price",
+    "answer": "price",
+    "things": "test areas",
+    "score": "typical_error",
+    "need": 50000
+  },
+  "reference_lines": [
+    {
+      "level": "beginner",
+      "line": "pawn: agree on the goal and wanted simplicity > bishop: read train.csv > rook: solution.py that finds the 5 nearest areas on the map and averages their prices > queen: run it > king",
+      "note": "about $44,000 typical error; easy to explain: a home costs about what nearby homes cost"
+    },
+    {
+      "level": "intermediate",
+      "line": "pawn > bishop: train.csv > queen: compare price with income and with place > rook: average of the nearest areas, where 'near' also means similar income > queen: check on a held-out part of train.csv > king",
+      "note": "about $39,000; the scales of distance and income must be balanced"
+    },
+    {
+      "level": "advanced",
+      "line": "pawn > bishop > rook: small tree ensemble or locally weighted regression in plain Python with cross-validation > queen > king",
+      "note": "lower error, harder to explain; a straight line on income alone gives about $59,000 and fails"
+    }
+  ],
+  "practice": {
+    "question": "Should a price come from homes nearby, or from a formula that uses everything we know?",
+    "options": [
+      "Homes nearby",
+      "A formula that uses everything"
+    ],
+    "knight": "This searches the price list for one high price, to see what such an area looks like.",
+    "pattern": "4500",
+    "bishop": "This reads the first areas in train.csv, to see what we know about each one.",
+    "rook": "This writes a short program. For each area it finds the five nearest areas on the map and takes their average price.",
+    "weak": [
+      "[:5]",
+      "[:1200]"
+    ]
+  }
+}

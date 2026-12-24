@@ -1,0 +1,60 @@
+{
+  "id": "digits",
+  "title": "Handwritten digits: which number is it?",
+  "goal": "Recognise handwritten digits: at least 90% right.",
+  "source": "Alpaydin, E. and Kaynak, C. (1998), Optical Recognition of Handwritten Digits, UCI Machine Learning Repository, doi.org/10.24432/C50P49, CC BY 4.0. 1,000 training and 300 test digits were taken from it, with new column names.",
+  "elo": 1000,
+  "statement": "Recognise handwritten digits. Each row is one tiny picture of 8 by 8 squares. Write ONE file, solution.py, that reads train.csv (1000 pictures, with the right Digit) and test.csv (300 pictures, without Digit) from its own folder and writes predictions.csv with the columns Id,Digit (0 to 9), one row per test picture. Column r1c1 is the top left square and r8c8 the bottom right one; each value goes from 0 (empty) to 16 (full of ink). It must run with Python 3.9 and the standard library only (no pandas, numpy or sklearn), in under 60 seconds. At least 90% of the 300 test pictures must be right. The file and every function need a docstring that a beginner can follow.",
+  "check": {
+    "id": "Id",
+    "target": "Digit",
+    "allowed": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "answer": "digit from 0 to 9",
+    "things": "test pictures",
+    "score": "accuracy",
+    "need": 0.9
+  },
+  "reference_lines": [
+    {
+      "level": "beginner",
+      "line": "pawn: agree on the goal and wanted simplicity > bishop: read train.csv > rook: solution.py that makes one average picture per digit and picks the most similar one > queen: run it > king",
+      "note": "about 93%; easy to explain and very fast"
+    },
+    {
+      "level": "intermediate",
+      "line": "pawn > bishop: train.csv > queen: draw a few pictures as text > rook: compare with every training picture and take the most similar one > queen: check on a held-out part of train.csv > king",
+      "note": "also about 93%, takes a few seconds"
+    },
+    {
+      "level": "advanced",
+      "line": "pawn > bishop > rook: the few most similar pictures vote, with small shifts of the picture, or a small neural network in plain Python > queen > king",
+      "note": "higher accuracy, harder to explain; watch the 60 seconds"
+    }
+  ],
+  "practice": {
+    "question": "Should the program compare a picture with one average picture per digit, or with every example it has?",
+    "options": [
+      "One average picture per digit",
+      "Every example"
+    ],
+    "knight": "This searches the column names, to see how a picture is stored.",
+    "pattern": "r1c1",
+    "bishop": "This reads the first pictures in train.csv, to see how a digit looks as numbers.",
+    "rook": "This writes a short program. It makes one average picture for each digit, then picks the digit whose average looks most similar.",
+    "weak": [
+      "min(average, key=lambda d: difference(average[d], pixels(r)))",
+      "\"1\""
+    ]
+  }
+}

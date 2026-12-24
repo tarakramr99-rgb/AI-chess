@@ -2,6 +2,9 @@
 import json
 import os
 import sys
+import threading
+import time
+import subprocess
 import tempfile
 import unittest
 
@@ -11,10 +14,12 @@ os.environ["AICHESS_CONFIG"] = os.path.join(TMP.name, "settings.json")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from aichess import pieces, sandbox, store  # noqa: E402
 from aichess.config import MODELS  # noqa: E402
-from aichess.backend import CRASH, GOOD, WEAK, Mock  # noqa: E402
-from aichess.game import Game  # noqa: E402
+from aichess.backend import Mock, practice  # noqa: E402
+from aichess.game import Game, IllegalMove  # noqa: E402
 import share  # noqa: E402
 from simulate import play  # noqa: E402
+
+_, GOOD, WEAK, CRASH = practice("titanic")
 
 
 class Script(Mock):
@@ -189,6 +194,48 @@ class Rules(unittest.TestCase):
         self.assertLess(m["eval"], 1.6)  # costs score even after a good answer
         self.assertEqual(g.s["status"], "awaiting_rating")
 
+    def test_rewinding_a_branch_and_clicking_twice(self):
+        g = play(Mock(3))
+        a = g.rewind(3)
+        b = a.rewind(1)
+        self.assertEqual((len(b.s["moves"]), b.files(0)["move"]), (1, 0))
+        ok = []
+        for i in range(10):
+            g = Game.new(Mock(i), sync=False)
+            g.go()
+            g.join()
+            g.answer("simple")
+            g.join()
+            if g.s["status"] != "awaiting_rating":
+                continue
+
+            ask = g.backend.ask
+            g.backend.ask = lambda *a: (time.sleep(.1), ask(*a))[1]  # a real model needs time, too
+
+            def click():
+                try:
+                    g.rate("clear")
+                    ok.append(i)
+                except IllegalMove:
+                    pass
+            ts = [threading.Thread(target=click) for _ in range(6)]
+            [t.start() for t in ts], [t.join() for t in ts]
+            g.join()
+            self.assertEqual([m["n"] for m in g.s["moves"]], list(range(1, len(g.s["moves"]) + 1)))
+        self.assertTrue(ok)
+        self.assertEqual(len(ok), len(set(ok)))
+
+    def test_damaged_files_do_not_stop_the_game(self):
+        with open(store.path("lessons.jsonl"), "a") as f:
+            f.write('{"problem": "tita')
+        store.append("lessons.jsonl", {"problem": "none", "judge": "human", "text": "fine"})
+        self.assertEqual(store.lessons("none"), ["fine"])
+        p = store.path("broken.json")
+        with open(p, "w") as f:
+            f.write('{"a": ')
+        self.assertEqual(store.read(p, 5), 5)
+        self.assertFalse(os.path.exists(p))
+
     def test_opening_is_a_pawn(self):
         self.assertEqual(Game.new(Mock(), judge="computer").legal(), ["pawn"])
 
@@ -204,7 +251,58 @@ class Rules(unittest.TestCase):
         self.assertIsNone(g._hash())
         self.assertFalse(g.milestones()["code"])
         self.assertEqual(pieces.execute("bishop", {"file": "solution.py", "start": 1, "count": 5}, g.ws)[0], 2)
-        self.assertEqual(pieces.execute("rook", {"file": "solution.py", "old": "", "text": "x"}, g.ws)[0], 2)
+        with open(__file__, encoding="utf-8") as f:
+            before = f.read()
+        self.assertEqual(pieces.execute("rook", {"file": "solution.py", "old": "", "text": "x"}, g.ws)[0], 0)  # replaces the link itself
+        with open(__file__, encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_a_folder_that_keeps_changing_into_a_link_leaks_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            ws, out = os.path.join(t, "ws"), os.path.join(t, "out")
+            os.makedirs(ws + "/a")
+            os.mkdir(out)
+            for d, x in ((ws + "/a", "in"), (out, "private")):
+                with open(d + "/f.txt", "w") as f:
+                    f.write(x)
+            p = subprocess.Popen([sys.executable, "-c", "import os\nos.symlink(%r, 'l')\nwhile 1:\n for a, b in ('ab', 'la', 'al', 'ba'):\n  try: os.rename(a, b)\n  except OSError: pass" % out], cwd=ws)
+            try:
+                end = time.time() + 2
+                while time.time() < end:
+                    self.assertNotIn("private", pieces.execute("bishop", {"file": "a/f.txt", "start": 1, "count": 5}, ws)[1])
+                    pieces.execute("rook", {"file": "a/f.txt", "old": "", "text": "in"}, ws)
+            finally:
+                p.kill()
+                p.wait()
+            with open(out + "/f.txt") as f:
+                self.assertEqual((f.read(), os.listdir(out)), ("private", ["f.txt"]))
+
+    def test_nothing_stays_behind_and_other_programs_are_hidden(self):
+        with tempfile.TemporaryDirectory() as t:
+            other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], env={"KEY": "PLANTED_ENV"})
+            code = ("import ctypes, os, sys, time\nm = (ctypes.c_int * 3)(1, 49, %d); n = ctypes.c_size_t(1 << 20); b = ctypes.create_string_buffer(1 << 20)\n"
+                    "if sys.platform == 'darwin': ctypes.CDLL(None).sysctl(m, 3, b, ctypes.byref(n), None, 0); x = b.raw\n"
+                    "else: x = b''.join(open('/proc/%%s/environ' %% p, 'rb').read() for p in os.listdir('/proc') if p.isdigit())\n"
+                    "print('seen' if b'PLANTED_ENV' in x else 'hidden', flush=True)\n"
+                    "if os.fork() == 0:\n try: os.setsid()\n except OSError: pass\n for i in range(40): open('alive', 'a').write('x'); time.sleep(.05)" % other.pid)
+            try:
+                self.assertIn("hidden", sandbox.run([sandbox.python(), "-c", code], t)[1])
+                size = lambda: os.path.getsize(t + "/alive") if os.path.exists(t + "/alive") else 0
+                before = size()
+                time.sleep(.5)
+                self.assertEqual(size(), before)
+            finally:
+                other.kill()
+                other.wait()
+
+    def test_slow_patterns_pipes_and_capitals(self):
+        with tempfile.TemporaryDirectory() as t:
+            with open(t + "/l.txt", "w") as f:
+                f.write("a" * 40 + "!")
+            self.assertEqual(pieces.execute("knight", {"pattern": "(a+)+$", "file": "l.txt"}, t)[0], 2)
+            os.mkfifo(t + "/solution.py")
+            self.assertEqual(pieces.execute("rook", {"file": "solution.py", "old": "", "text": "x"}, t)[0], 0)
+            self.assertEqual(pieces.execute("rook", {"file": "Tests/A.py", "old": "", "text": "x"}, t, protected=["tests/*"])[0], 2)
 
     @unittest.skipUnless(sys.platform == "darwin", "Mac only")
     def test_cannot_start_programs_outside(self):

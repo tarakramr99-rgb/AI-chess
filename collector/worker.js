@@ -1,6 +1,6 @@
 // AI-chess collector: receives games that players chose to share.
 // Anyone may add a game or delete their own. Only the owner may read. No IP addresses are stored.
-const MAX_BYTES = 1_500_000, PER_PLAYER_DAY = 30, TOTAL_DAY = 1000, KEEP_DAYS = 365;
+const MAX_BYTES = 1_500_000, PER_PLAYER_DAY = 30, TOTAL_DAY = 1000, KEEP_DAYS = 365, MAX_DB = 450_000_000;
 const PIECES = new Set(["pawn", "knight", "bishop", "rook", "queen", "king"]);
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, GAME = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
 
@@ -44,7 +44,8 @@ async function add(request, env) {
   if (!b || b.format !== 1 || b.consent !== true || !HEX32.test(b.install) || !HEX64.test(b.delete_hash) || !validGame(b.game))
     return reply(400, { error: "Not a valid shared game." });
   const day = new Date().toISOString().slice(0, 10), install = await sha(b.install);
-  const n = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(install = ?1), 0) AS mine FROM games WHERE day = ?2").bind(install, day).first();
+  const r = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(install = ?1), 0) AS mine FROM games WHERE day = ?2").bind(install, day).all(), n = r.results[0];
+  if (r.meta && r.meta.size_after > MAX_DB) return reply(503, { error: "The collection is full." });
   if (n.mine >= PER_PLAYER_DAY || n.total >= TOTAL_DAY) return reply(429, { error: "The daily limit is reached." });
   const id = await sha(install + b.game.id); // sending a game twice changes nothing
   await env.DB.prepare("INSERT INTO games (id, install, day, delete_hash, game) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING")

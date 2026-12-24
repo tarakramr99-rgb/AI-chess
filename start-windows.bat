@@ -8,5 +8,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-wsl bash ./start-linux.sh --no-browser
+wsl bash ./start-linux.sh --no-browser %*
 pause

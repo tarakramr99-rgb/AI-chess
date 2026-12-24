@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "ai-chess"
-database_id = "PASTE_THE_ID_FROM_STEP_2"
+database_id = "069f5af8-1385-4663-bec2-47357ca0835c"
 
 [[ratelimits]]
 name = "LIMIT"

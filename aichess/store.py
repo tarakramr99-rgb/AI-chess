@@ -1,9 +1,14 @@
 """Saved games, player Elo, the line database and lessons."""
 import contextlib
-import fcntl
 import json
 import os
+import time
 import threading
+
+try:
+    import fcntl
+except ImportError:  # the phone version, which is the only program using its files
+    fcntl = None
 
 from .config import DATA, START_ELO
 
@@ -29,26 +34,40 @@ def read(p, default):
             return json.load(f)
     except FileNotFoundError:
         return default
+    except ValueError:  # cut off, for example by a power cut: keep it under another name and go on
+        with contextlib.suppress(OSError):
+            os.replace(p, "%s.damaged-%d" % (p, time.time()))
+        return default
 
 
 def append(name, obj):
-    with LOCK, open(path(name), "a") as f:
-        f.write(json.dumps(obj) + "\n")
+    with LOCK, open(path(name), "ab+") as f:
+        if f.seek(0, 2):
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":  # the last line was cut off
+                f.write(b"\n")
+        f.write(json.dumps(obj).encode() + b"\n")
 
 
 def rows(name):
     try:
-        with open(path(name)) as f:
-            return [json.loads(l) for l in f if l.strip()]
+        with open(path(name), encoding="utf-8", errors="replace") as f:
+            lines = [l for l in f if l.strip()]
     except FileNotFoundError:
         return []
+    out = []
+    for l in lines:
+        with contextlib.suppress(ValueError):  # one damaged line must not stop the game
+            out.append(json.loads(l))
+    return [x for x in out if isinstance(x, dict)]
 
 
 @contextlib.contextmanager
 def players():
     """Read, change and save the player list; safe across threads and processes."""
     with LOCK, open(path("players.lock"), "w") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+        if fcntl:
+            fcntl.flock(lk, fcntl.LOCK_EX)
         d = read(path("players.json"), {})
         yield d
         write(path("players.json"), d)
@@ -80,6 +99,13 @@ def line_key(l):
 def best_lines(problem, n=3, include_mock=False):
     return sorted((l for l in rows("lines.jsonl") if l["problem"] == problem and (include_mock or l["backend"] != "mock")),
                   key=line_key)[:n]
+
+
+def usual_tokens(problem, models):
+    """The middle value of earlier games that found the king on this problem with the same models, or None below three games."""
+    side = lambda m: [(m or {}).get(r) for r in ("player", "pawn", "piece")]
+    n = sorted(l["tokens"] for l in rows("lines.jsonl") if l["problem"] == problem and l["outcome"] == "checkmate" and l.get("tokens") and side(l.get("models")) == side(models))
+    return n[len(n) // 2] if len(n) > 2 else None
 
 
 def lessons(problem, n=6):

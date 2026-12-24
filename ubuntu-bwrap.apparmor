@@ -1,0 +1,8 @@
+# Lets bubblewrap build locked folders on Ubuntu 24.04 and newer. Same approach as Ubuntu's own profiles for browsers.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ai-chess-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/ai-chess-bwrap>
+}

@@ -1,13 +1,52 @@
 {
   "id": "titanic",
   "title": "Titanic: who survived?",
+  "goal": "Predict who survived the Titanic: at least 74% right.",
   "source": "Kaggle's classic beginner competition. Data: the public 891-row file from github.com/datasciencedojo/datasets, split 713/178 here.",
   "elo": 800,
-  "min_accuracy": 0.74,
   "statement": "Predict which Titanic passengers survived. Write ONE file, solution.py, that reads train.csv (713 passengers, with Survived) and test.csv (178 passengers, without Survived) from its own folder and writes predictions.csv with the columns PassengerId,Survived (0 or 1), one row per test passenger. It must run with Python 3.9 and the standard library only (no pandas, numpy or sklearn), in under 60 seconds. The hidden-test accuracy must be at least 74%. The file and every function need a docstring that a beginner can follow.",
   "reference_lines": [
-    {"level": "beginner", "line": "pawn: agree on the goal and wanted simplicity > bishop: read train.csv > rook: write solution.py predicting that women survive > queen: run it > king", "note": "about 74% on the hidden test; just enough"},
-    {"level": "intermediate", "line": "pawn > bishop: train.csv > queen: survival rate by Sex, Pclass and age group > rook: rules or a group-rate table from those findings > queen: check with a held-out part of train.csv > king", "note": "more robust; small groups need a fallback"},
-    {"level": "advanced", "line": "pawn > bishop > rook: logistic regression or small tree ensemble in plain Python, with title, family size and missing-age handling, plus cross-validation > queen > king", "note": "higher accuracy, harder to explain; only worth it if the user follows it"}
-  ]
+    {
+      "level": "beginner",
+      "line": "pawn: agree on the goal and wanted simplicity > bishop: read train.csv > rook: write solution.py predicting that women survive > queen: run it > king",
+      "note": "about 74% on the hidden test; just enough"
+    },
+    {
+      "level": "intermediate",
+      "line": "pawn > bishop: train.csv > queen: survival rate by Sex, Pclass and age group > rook: rules or a group-rate table from those findings > queen: check with a held-out part of train.csv > king",
+      "note": "more robust; small groups need a fallback"
+    },
+    {
+      "level": "advanced",
+      "line": "pawn > bishop > rook: logistic regression or small tree ensemble in plain Python, with title, family size and missing-age handling, plus cross-validation > queen > king",
+      "note": "higher accuracy, harder to explain; only worth it if the user follows it"
+    }
+  ],
+  "check": {
+    "id": "PassengerId",
+    "target": "Survived",
+    "allowed": [
+      "0",
+      "1"
+    ],
+    "answer": "0/1 prediction",
+    "things": "test passengers",
+    "score": "accuracy",
+    "need": 0.74
+  },
+  "practice": {
+    "question": "Would you like simple rules you can read, or a smarter program that is harder to follow?",
+    "options": [
+      "Simple rules I can read",
+      "A smarter program"
+    ],
+    "knight": "This searches the passenger list for women, to see how many there are.",
+    "pattern": "female",
+    "bishop": "This reads the first passengers in train.csv, to see what we know about each person.",
+    "rook": "This writes a short program. It guesses that women survived and men did not, because lifeboats took women first.",
+    "weak": [
+      "1 if r[\"Sex\"] == \"female\" else 0",
+      "0"
+    ]
+  }
 }

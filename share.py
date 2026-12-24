@@ -29,14 +29,17 @@ def pick(d, keys):
     return {k: d[k] for k in keys if k in d}
 
 
+FIXED = {"id", "problem", "judge", "backend", "piece", "outcome", "rating", "quality", "time", "event", "directed", "next_piece", "game"}  # never typed by a person
+
+
 def clean(x, name):
     """Remove the home folder path and the player's name from every text."""
     if isinstance(x, str):
-        x = x.replace(os.path.expanduser("~"), "~")
-        return re.sub(r"(?<!\w)%s(?!\w)" % re.escape(name), "the player", x) if name and name != "you" else x
+        x = re.sub(r"(/Users|/home|[A-Za-z]:\\+Users)[/\\]+[^/\\\s\"']+", "~", x.replace(os.path.expanduser("~"), "~"))
+        return re.sub(r"(?<!\w)%s(?!\w)" % re.escape(name), "the player", x, flags=re.I) if name and name != "you" else x
     if isinstance(x, list):
         return [clean(v, name) for v in x]
-    return {k: clean(v, name) for k, v in x.items()} if isinstance(x, dict) else x
+    return {k: v if k in FIXED and isinstance(v, str) else clean(v, name) for k, v in x.items()} if isinstance(x, dict) else x
 
 
 def read_text(path):
@@ -51,7 +54,7 @@ def pack(gid):
     """One finished game as a shareable record. A person's name becomes a random, stable code."""
     d = store.path("games", gid, "x")[:-2]
     s = store.read(os.path.join(d, "state.json"), None)
-    if not s or not s.get("result") or s["backend"] != "live":
+    if not s or not s.get("result") or s["backend"] != "live" or s["problem"].startswith("own-"):  # your own code is never shared
         return None
     g = pick(s, GAME)
     g["moves"] = [pick(m, MOVE) for m in s["moves"]]

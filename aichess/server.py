@@ -5,15 +5,18 @@ import re
 import shutil
 import socket
 import sys
+import threading
+import urllib.parse
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cloud, providers, sandbox, seat, settings, store
-from .backend import Live
+from . import cloud, project, providers, rules, sandbox, seat, settings, store
+from .backend import BackendError, Live
 from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
 
-GAMES, BACKEND, PORT = {}, None, 8770
+GAMES, BACKEND, PORT, APP = {}, None, 8770, False
 RUNNING = {}  # computer games: id -> thread
 
 
@@ -23,9 +26,11 @@ def problems():
     for n in sorted(os.listdir(d)):
         p = os.path.join(d, n, "problem.json")
         if os.path.isfile(p):
-            j = json.load(open(p))
-            out.append({k: j[k] for k in ("id", "title", "elo", "statement")})
-    return out
+            j = store.read(p, None)
+            out.append({k: j[k] for k in ("id", "title", "elo", "goal", "statement")})
+    out.sort(key=lambda p: p["elo"])
+    return out + [dict({k: p[k] for k in ("id", "title", "elo", "goal", "checks", "protected", "before", "left_out", "files", "already_passes")}, own=True,
+                       points=p.get("points", []), statement=p["goal"]) for p in project.listed()]
 
 
 def get(gid):
@@ -33,7 +38,7 @@ def get(gid):
         raise IllegalMove("Unknown game.")
     with store.LOCK:
         if gid not in GAMES:
-            s = store.read(store.path("games", gid, "state.json"), None)
+            s = store.read(os.path.join(store.DATA, "games", gid, "state.json"), None)
             if not s:
                 raise IllegalMove("Unknown game.")
             if s["backend"] != BACKEND.name:
@@ -43,7 +48,14 @@ def get(gid):
             if s["status"] == "thinking":
                 if s["moves"] and s["moves"][-1]["piece"] == "king" and s["moves"][-1]["exit"] is None:
                     s["moves"].pop()
-                s.update(status="error", error="The app was closed while White was thinking.")
+                last = s["moves"][-1] if s["moves"] else None
+                if s["judge"] == "human" and last and not last.get("rating") and last["piece"] != "king":  # it was explaining a move again
+                    s["status"] = "awaiting_answer" if last["piece"] == "pawn" and not last.get("answer") else "awaiting_rating"
+                else:
+                    s.update(status="error", error="The app was closed while White was thinking.")
+            r = s["result"]
+            if r and s["recap"] and not r.get("review") and not r.get("review_error"):
+                r["review_error"] = "The app was closed during the review."
             computer = s["judge"] != "human"
             s["stopped"] = computer and not s["result"]
             GAMES[gid] = Game(s, restore(s), sync=computer)
@@ -79,13 +91,19 @@ def setup():
         sandbox.problem.cache_clear()
     s = settings.view()
     s.update(system={"darwin": "mac", "linux": "linux"}.get(sys.platform, sys.platform), practice=BACKEND.name != "live",
-             locked=sandbox.problem(), claude=bool(shutil.which("claude")), sharing=cloud.view(), seats=SEATS)
-    have = {c["id"]: s["claude"] if c["kind"] == "claude-code" else bool(c["url"]) and (c["has_key"] or not c["needs_key"])
+             locked=sandbox.problem(), claude=bool(shutil.which("claude")), codex=providers.codex_ready(), sharing=cloud.view(), seats=SEATS)
+    have = {c["id"]: s["claude"] if c["kind"] == "claude-code" else s["codex"] if c["kind"] == "codex" else bool(c["url"]) and (c["has_key"] or not c["needs_key"])
             for c in s["connections"]}
     for c in s["connections"]:
         c["ready"] = have[c["id"]]
     s["ready"] = not s["locked"] and all(have[r["connection"]] for k, r in s["roles"].items() if k != "judge")
     return s
+
+
+def home():
+    return {
+            "problems": problems(), "backend": BACKEND.name,
+            "seats": SEATS + [x for x in [settings.label(settings.roles()["judge"])] if x not in SEATS], "board": store.leaderboard(), "provisional": PROVISIONAL, "app": APP, "custom_rules": rules.load() != rules.DEFAULT, "setup": setup()}
 
 
 def change_setup(path, b):
@@ -115,6 +133,32 @@ def change_setup(path, b):
 
 
 def act(path, b):
+    """Carry out one click. Returns what the page needs to show next."""
+    if path == "/api/quit" and APP:
+        threading.Timer(.5, Handler.srv.shutdown).start()
+        return {}
+    if path == "/api/rules":
+        rules.save(b.get("rules") or {})
+        return rules.view()
+    if path == "/api/plan":
+        try:
+            if b.get("game"):  # the next goal starts from the files of that game
+                before = get(b["game"])
+                if not before.own:
+                    raise ValueError("That game is not on your own code.")
+                b = dict(b, source=before.ws)
+            return project.plan(b, lambda *a: fresh().ask("advisor", *a)[0])
+        except BackendError as e:
+            raise ValueError(str(e))
+    if path == "/api/project":
+        try:
+            before = get(b["game"]) if b.get("game") else None
+            if before and not (before.own and before.s["result"]):
+                raise ValueError("Finish the game on your own code first.")
+            p = project.create(b, before)
+        except sandbox.NoSandbox as e:
+            raise ValueError(str(e))
+        return {k: p[k] for k in ("id", "title", "before", "left_out", "files", "already_passes")}
     if path.startswith("/api/setup/"):
         return change_setup(path, b)
     if path == "/api/new":
@@ -128,16 +172,20 @@ def act(path, b):
         level = b.get("level") if b.get("level") in ("beginner", "some", "expert") else "beginner"
         if b.get("problem") not in [p["id"] for p in problems()]:
             raise IllegalMove("Choose a problem.")
+        mine = next((p for p in project.listed() if p["id"] == b["problem"]), None)
+        # your own project keeps the rules it was prepared with; otherwise only Create uses your rules
+        custom = mine.get("rules") or rules.DEFAULT if mine else rules.load() if b.get("custom") else rules.DEFAULT
+        custom = None if custom == rules.DEFAULT else custom
         if model:  # models play under the same conditions as a new player
-            g = Game.new(fresh(None if model == settings.label(own) else model), player="model:" + model, problem=b["problem"], judge="computer", sync=True)
+            g = Game.new(fresh(None if model == settings.label(own) else model), player="model:" + model, problem=b["problem"], judge="computer", sync=True, custom=custom)
         else:
-            g = Game.new(fresh(), player=name, problem=b["problem"], level=level)
+            g = Game.new(fresh(), player=name, problem=b["problem"], level=level, custom=custom)
         GAMES[g.s["id"]] = g
         begin(g)
         return g.view()
     g = get(b.get("id"))
     text = str(b.get("comment", ""))[:2000]
-    if g.s["judge"] != "human" and path not in ("/api/stop", "/api/retry", "/api/rewind"):
+    if g.s["judge"] != "human" and path not in ("/api/stop", "/api/retry", "/api/rewind", "/api/teach"):
         raise IllegalMove("The computer is playing this game. Stop it and rewind to take over.")
     if path == "/api/answer":
         g.answer(str(b.get("answer", ""))[:2000], comment=text)
@@ -154,7 +202,13 @@ def act(path, b):
         g.log("game", "stopped by the viewer")
         g.save()
     elif path == "/api/approve":
-        g.approve(bool(b.get("ok")), text)
+        g.approve(bool(b.get("ok")), text, b.get("met"))
+    elif path == "/api/teach":
+        n = b.get("move")
+        try:
+            g.teach(str(b.get("question", "")).strip()[:500], n if type(n) is int and 0 < n <= len(g.s["moves"]) else None)
+        except BackendError as e:
+            raise IllegalMove("The teacher did not answer: %s" % e)
     elif path == "/api/hint":
         g.hint()
     elif path == "/api/retry":
@@ -172,7 +226,7 @@ def act(path, b):
             if computer and not g.s["stopped"] and not g.s["result"]:
                 raise IllegalMove("Stop the game first.")
             name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
-            g = g.rewind(int(b.get("move", 0)), takeover=name if computer else None)
+            g = g.rewind(int(b.get("move") or 0), takeover=name if computer else None)
         GAMES[g.s["id"]] = g
         begin(g)
     else:
@@ -208,33 +262,44 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, fn())
         except (IllegalMove, ValueError) as e:
             self.reply(400, {"error": str(e)})
+        except ConnectionError:
+            pass
+        except Exception as e:
+            self.reply(500, {"error": "Something unexpected went wrong: %r" % e})
 
     def do_GET(self):
         path, _, q = self.path.partition("?")
         page = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-                "/icon.svg": ("icon.svg", "image/svg+xml"), "/app.js": ("app.js", "text/javascript")}.get(path)
+                "/icon.svg": ("icon.svg", "image/svg+xml"), "/app.js": ("app.js", "text/javascript"), "/fun.js": ("fun.js", "text/javascript"),
+                "/demo.js": ("demo.js", "text/javascript"), "/demo.json": ("demo.json", "application/json")}.get(path)
         if page and self.local():
             with open(os.path.join(ROOT, "web", page[0]), "rb") as f:
                 return self.reply(200, f.read(), page[1])
         if path == "/api/setup":
             return self.handle_safely(setup)
         if path == "/api/files":
-            v = dict(p.partition("=")[::2] for p in q.split("&"))
-            return self.handle_safely(lambda: get(v.get("id")).files(int(v["move"]) if v.get("move") else None))
+            v = {k: x[0] for k, x in urllib.parse.parse_qs(q).items()}
+            return self.handle_safely(lambda: get(v.get("id")).files(int(v["move"]) if v.get("move") else None, v.get("file")))
         if path == "/api/home":
-            return self.handle_safely(lambda: {
-                "problems": problems(), "backend": BACKEND.name,
-                "seats": SEATS + [x for x in [settings.label(settings.roles()["judge"])] if x not in SEATS], "board": store.leaderboard(), "provisional": PROVISIONAL, "setup": setup()})
+            return self.handle_safely(home)
         if path == "/api/export" and self.local():
             import share
             try:
                 return self.reply(200, json.dumps(share.bundle([get(q.replace("id=", "")).s["id"]]), indent=1,
-                                                  ensure_ascii=False).encode())
+                                                  ensure_ascii=False).encode("utf-8", "replace"))
+            except IllegalMove as e:
+                return self.reply(400, {"error": str(e)})
+        if path == "/api/rules":
+            return self.handle_safely(lambda: rules.view())
+        if path == "/api/patch" and self.local():
+            try:
+                g = get(q.replace("id=", ""))
+                return self.reply(200, project.patch(project.base(g.s["problem"]) if g.own else g.start_files, g.ws, full=True).encode("utf-8", "surrogateescape"), "text/plain")
             except IllegalMove as e:
                 return self.reply(400, {"error": str(e)})
         if path == "/api/transcript" and self.local():
             try:
-                return self.reply(200, get(q.replace("id=", "")).transcript().encode(), "text/plain")
+                return self.reply(200, get(q.replace("id=", "")).transcript().encode("utf-8", "replace"), "text/plain")
             except IllegalMove as e:
                 return self.reply(400, {"error": str(e)})
         if path == "/api/state":
@@ -244,14 +309,37 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self.reply(415, {"error": "JSON only"})
-        n = min(int(self.headers.get("Content-Length") or 0), 20000)
-        raw = self.rfile.read(n)
-        self.handle_safely(lambda: act(self.path, json.loads(raw)))
+        n = self.headers.get("Content-Length") or "0"
+        if not n.isdigit() or int(n) > 200_000:
+            self.close_connection = True
+            return self.reply(413, {"error": "That text is too long."})
+        raw = self.rfile.read(int(n))
+
+        def run():
+            b = json.loads(raw)
+            if not isinstance(b, dict):
+                raise ValueError("Send one JSON object.")
+            return act(self.path, b)
+        self.handle_safely(run)
 
 
-def serve(backend, port, open_browser=False):
-    global BACKEND, PORT
-    BACKEND = backend
+def running(port):
+    """Is the Mac app already open on this port?"""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/home" % port, timeout=2) as r:
+            return json.loads(r.read(5_000_000)).get("app") is True
+    except (OSError, ValueError):
+        return False
+
+
+def serve(backend, port, open_browser=False, app=False):
+    """Run the game until Ctrl+C, or until Quit in the Mac app."""
+    global BACKEND, PORT, APP
+    BACKEND, APP = backend, app
+    if app:
+        for p in range(port, port + 20):
+            if running(p):
+                return webbrowser.open("http://localhost:%d" % p)
     for PORT in range(port, port + 20):  # take the next free port if another program uses this one
         try:
             with socket.create_connection(("127.0.0.1", PORT), .2):
@@ -259,7 +347,7 @@ def serve(backend, port, open_browser=False):
         except OSError:
             pass
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+            srv = Handler.srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
             break
         except OSError:
             continue
