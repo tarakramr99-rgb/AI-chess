@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from .config import DATA, ROOT
@@ -78,7 +79,7 @@ def _linux(argv, folder, reach, scratch):
     cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", folder, "/work", "--chdir", "/work"]
     for p in reach["read"]:
         cmd += ["--ro-bind", p, p]
-    for k, v in (("PATH", ":".join(reach["path"] + ["/usr/bin", "/bin"])), ("HOME", "/tmp"), ("TMPDIR", "/tmp"), ("LANG", "C.UTF-8"), ("PYTHONDONTWRITEBYTECODE", "1")):
+    for k, v in (("PATH", ":".join(reach["path"] + ["/usr/bin", "/bin"])), ("USER", "player"), ("LOGNAME", "player"), ("HOME", "/tmp"), ("TMPDIR", "/tmp"), ("LANG", "C.UTF-8"), ("PYTHONDONTWRITEBYTECODE", "1")):
         cmd += ["--setenv", k, v]
     return cmd + argv, {"PATH": "/usr/bin:/bin"}
 
@@ -171,11 +172,29 @@ def _locked_in(pid, scratch):
     return may_write(scratch) and not may_write(os.path.dirname(scratch))
 
 
+def _listen(fd, kept, most=100_000_000):
+    """Keep the end of what a command prints. After far too much, stop listening, which ends the command."""
+    total = 0
+    with os.fdopen(fd, "rb", 0) as f:
+        while total < most:
+            part = f.read(65536)
+            if not part:
+                return
+            total += len(part)
+            kept[:] = (bytes(kept) + part)[-KEEP:]
+
+
 def _start(wrap, argv, folder, timeout, reach, scratch):
-    with tempfile.TemporaryFile() as out:
+    listen, speak = os.pipe()  # not a file: writing to /dev/stderr would empty it
+    kept = bytearray()
+    ear = threading.Thread(target=_listen, args=(listen, kept), daemon=True)
+    ear.start()
+    try:
         cmd, env = wrap(["/bin/bash", "-c", 'ulimit -f 204800; exec "$@"', "run"] + argv, folder, reach, scratch)
-        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=speak, stderr=subprocess.STDOUT,
                              start_new_session=True)
+        os.close(speak)
+        speak = None
         code, why, end = None, "", time.monotonic() + timeout
         while code is None:
             try:
@@ -189,9 +208,11 @@ def _start(wrap, argv, folder, timeout, reach, scratch):
             pass
         p.wait()
         _sweep(scratch)
-        size = out.seek(0, 2)
-        out.seek(max(0, size - KEEP))
-        text = out.read().decode("utf-8", "replace")
+        ear.join(5)
+        text = bytes(kept).decode("utf-8", "replace")
+    finally:
+        if speak is not None:
+            os.close(speak)
     why = why or ("stopped by the system, for example because the memory was full" if code < 0 else "")
     return code, text + ("\n[%s]" % why if why else "")
 

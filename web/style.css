@@ -123,3 +123,4 @@ dialog.text{width:min(720px,94vw);max-height:88vh;background:var(--pane);color:v
 .teach{margin:6px 0;padding:8px 10px;background:#302d2a;border-radius:6px}.less{list-style:none;padding:0}.less li{margin:8px 0}.line{list-style:none;padding:0}.line li{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.line svg{flex:none;width:24px;height:24px}
 .opts .right{outline:2px solid var(--go)}.opts .wrong{outline:2px solid var(--bad)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.card h3{margin:16px 0 4px}progress{accent-color:var(--go)}
+#meaning{margin:4px 0 0;padding:0 0 0 32px;font-size:12px;color:#8f8a82}@media(max-width:760px){#meaning{padding:0}}

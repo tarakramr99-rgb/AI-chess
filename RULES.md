@@ -20,7 +20,7 @@
 These are the recommended models. You can choose others in Setup.
 
 ## The board
-Pieces move as in chess. A bishop can't jump over a pawn, so a pawn makes way first. The row a piece aims for shows the stage of the work:
+The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces. Each piece still moves by the rules of chess. A rook can't push or jump over a pawn, so the pawn steps forward first and the rook follows. The column has no meaning, so no square is a wrong one. The row a piece aims for shows the stage of the work:
 
 | Row | Stage |
 |---|---|

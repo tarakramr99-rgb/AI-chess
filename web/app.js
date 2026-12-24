@@ -157,6 +157,7 @@ function rules() {
   <li>Say if it was <strong>clear</strong>, ask for a simpler explanation, or say it is <strong>not what you wanted</strong>. Then the piece is captured.</li>
   <li>The queen and the king wait for your OK before anything runs.</li><li>If the final run fails, White has three repair moves. After that it is stalemate. Nobody loses.</li>
   <li>At the end, explain the program in your own words to get your Elo.</li></ol></div>
+  <div class="card"><h2>The board</h2><p>The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces.</p><p style="margin-top:8px">Each piece still moves by the rules of chess. If a pawn is in the way, it steps forward first. <strong>The row shows the stage of the work.</strong> The column has no meaning, so no square is a wrong one.</p></div>
   <div class="card"><h2>The score</h2><p>The bar beside the board is shared: high means you are both close to a working program that you understand.</p><p style="margin-top:8px"><strong>Mate in 3</strong> means at least three more moves are needed.</p><h2 style="margin-top:16px">The board</h2><p>Pieces move by the rules of chess. The <strong>row</strong> a piece aims for shows the stage of the work: 4 what you want, 5 know the data, 6 write the program, 7 test it, 8 the king. If a piece is shut in, a pawn steps aside first. Names such as <strong>Bb5</strong> mean: bishop to column b, row 5.</p><p style="margin-top:8px">The fog lifts as the work progresses. Asking for help never lowers your Elo. Hints cost a little.</p></div></div>`, 'How to play');
 }
 const dot = (n, ok) => `<b class="${ok ? 'done' : ''}">${ok ? '✓' : n}</b>`;
@@ -235,18 +236,18 @@ function layout(moves) {
       const spots = [...(HOME[m.piece] || []).map((x) => [x, 0]), ...[0, 1, 2].flatMap((y) => [...Array(8).keys()].map((x) => [x, y]))], t = spots.find(([x, y]) => !c.some((o) => o.a && o.x == x && o.y == y)) || [4, 0];
       c.push({ id: m.piece + 'r' + m.n, p: m.piece, x: t[0], y: t[1], a: 1 });
     }
-    let b = choose(m.piece, c, row), way = '';
+    let b = choose(m.piece, c, row), way = '', gave = null;
     if (!b) { // shut in: try every pawn step and keep the one that opens the best way
       let open = null;
       for (const q of c.filter((o) => o.a && o.p == 'pawn')) for (const [x, y] of reach(q, c)) {
         const old = [q.x, q.y]; [q.x, q.y] = [x, y]; const n = choose(m.piece, c, row); [q.x, q.y] = old;
         if (n && (!open || n.cost < open.cost)) open = { q, x, y, cost: n.cost };
       }
-      if (open) { go(open); way = sq(open.x, open.y) + ' '; b = choose(m.piece, c, row); }
+      if (open) { go(open); gave = open.q; way = sq(open.x, open.y) + ' '; b = choose(m.piece, c, row); }
     }
     const q = b ? b.q : c.find((o) => o.a && o.p == m.piece), from = b ? go(b) : [q.x, q.y];
     name[m.n] = way + LET[m.piece] + sq(q.x, q.y);
-    last = { q, from, m }; if (m.captured) q.a = 0;
+    last = { q, from, m, gave }; if (m.captured) q.a = 0;
   }
   return { c, last, name, stage };
 }
@@ -267,6 +268,7 @@ function board() {
   for (const q of c) {
     let e = els[q.id];
     if (!e) { e = els[q.id] = document.createElement('div'); e.className = 'p'; B.append(e); }
+    e.style.transitionDelay = last?.gave && last.q == q ? '.75s' : ''; // the pawn makes way first, only then the piece moves
     e.style.transform = at(q.x, q.y);
     const now = last && last.q == q, g = now && last.m.advice?.quality;
     e.className = 'p' + (q.a ? '' : ' gone') + (now ? ' now' : '');
@@ -458,7 +460,7 @@ async function engineRoom(problem) {
   <div class="grid2"><label>Games<input id="tg" type="number" min="1" max="100000" value="20"></label><label>Minutes at most<input id="tm" type="number" min="1" max="1440" value="60"></label>
   <label>Games at the same time<input id="tp" type="number" min="1" max="${x.most}" value="${Math.min(4, x.most)}"></label><label>Dollars at most<input id="tc" type="number" min="0" max="10000" step="1" value="5"></label></div>
   <details style="margin-top:8px"><summary class="dim">Models it may draw</summary><label>Separated by commas<textarea id="tmodels" rows="3" spellcheck="false">${esc(x.pool.join(', '))}</textarea></label></details>
-  <p class="${x.practice ? 'dim' : 'bad'}" style="margin-top:8px">${x.practice ? 'Practice mode: scripted pieces play for free. Their numbers are kept apart and only test the trainer.' : `These are real games. In our tests one game used about $0.40 to $0.70 at list prices, or the same amount of your plan. This computer can run up to ${x.most} at the same time.`}</p>
+  <p class="${x.practice ? 'dim' : 'bad'}" style="margin-top:8px">${x.practice ? 'Practice mode: scripted pieces play for free. Their numbers are kept apart and only test the trainer.' : `These are real games. In our tests one game used about $0.40 to $1.05 at list prices, or the same amount of your plan. This computer can run up to ${x.most} at the same time.`}</p>
   <div class="row"><button class="go" data-train="1">Start training</button><button class="no" data-train="" id="tstop" hidden>Stop</button></div><div id="trun" role="status"></div></div>`}</div><div class="row"><button data-go="start">Start page</button></div>`, 'Engine');
   $('room').onchange = () => engineRoom($('room').value).catch(fail);
   drawRoom(x, problem);

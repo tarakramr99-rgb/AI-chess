@@ -40,6 +40,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator"
           image="system-images;android-34;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"  # both tools must look in the same place
           yes | sdkmanager --install emulator "$image" >/dev/null
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6
           df -h . "$HOME" | cat; emulator -accel-check || true
