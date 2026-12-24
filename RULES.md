@@ -22,6 +22,7 @@
 - **I don't understand the question** (pawns): the question is explained; it costs a little score.
 - **Unclear:** it is explained again more simply, at a small cost. Unclear twice = piece captured.
 - **Not what I wanted:** the piece is captured and your comment guides the next move.
+- **Next piece:** you may choose which piece White must move next.
 
 You judge clarity and fit. The engine judges technical quality. A move that breaks something is captured too.
 
@@ -39,4 +40,23 @@ You judge clarity and fit. The engine judges technical quality. A move that brea
 - **Mate in N:** the fewest moves left, counted from unfinished milestones. It is a count, not a prediction.
 - **Best line:** checkmate first, then clarity, then fewest steps.
 - **Rewind:** go back to any move. This opens a new branch and keeps the old game.
-- **Elo:** starts at 600 and sets how things are explained. Only your own unbranched games change it, never simulations.
+
+## Elo: one scale for people and models
+Elo rates whoever sits in **your** seat. White, the pieces and the engine are always the same models in rated games, so scores compare fairly. Everyone starts at 600.
+
+| Part of a game's worth | Weight |
+|---|---|
+| Outcome: checkmate or not | 35% |
+| Steering: how useful your answers, feedback, choices and approvals were | 35% |
+| Understanding: your final explanation of the program, compared with the real code | 30% |
+
+- The engine scores the last two without knowing who played. Each hint costs 5 points out of 100, up to 20.
+- Saying "unclear" or "I don't understand" never lowers your Elo.
+- Below 10 rated games an Elo is provisional and shown with a "?".
+- Unrated: rewound games, scripted games, games with other models as White, and games where you skip the last question.
+
+## Computer players
+A Claude model can take your seat. It sees what your screen shows and has the same buttons. You can stop it, then take over from any move.
+
+## Transcript
+Every game keeps a full record: White's choices and reasons, questions, answers, confusion and new explanations, exact actions and their output, ratings, approvals, engine grades, checks and the final review. Nothing in it is overwritten.

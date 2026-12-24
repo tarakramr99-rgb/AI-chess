@@ -27,3 +27,22 @@ One entry per working session: what was wanted, what changed, what we learned. S
 - On a phone, the engine panel pushed your turn down the page. Your turn now comes first.
 
 This first version was built in one session before Git was set up, so it is one commit.
+
+## 2026-12-24, part 2: one Elo, computer players and friends
+**Wanted.** An Elo for old and new models on the same scale as people, "play as computer" with a model menu, full transcripts, a README, and a way to get friends' games back.
+
+**Built**
+- Models can take the player's seat. You can watch, stop them and take over.
+- A new Elo: outcome, steering and a final explanation in the player's own words. The first version counted "clear" clicks, so someone who never read anything would have scored full marks.
+- Append-only transcripts, choosing the next piece, a leaderboard, leagues, exporting and importing games.
+- If the usual port is taken, the app picks the next free one.
+
+**Check of the Elo.** Three real games on Titanic, one each, all checkmate:
+
+| Player | Worth of the game (0-1) |
+|---|---|
+| Clicks through without thinking | 0.42 |
+| Claude Haiku 4.5 | 0.94 |
+| Claude Opus 5.6 | 0.98 |
+
+So it separates careless from careful players. One game each cannot rank the two models.

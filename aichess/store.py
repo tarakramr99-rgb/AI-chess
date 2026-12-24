@@ -1,4 +1,6 @@
 """Saved games, player Elo, the line database and lessons."""
+import contextlib
+import fcntl
 import json
 import os
 import threading
@@ -42,19 +44,31 @@ def rows(name):
         return []
 
 
+@contextlib.contextmanager
+def players():
+    """Read, change and save the player list; safe across threads and processes."""
+    with LOCK, open(path("players.lock"), "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        d = read(path("players.json"), {})
+        yield d
+        write(path("players.json"), d)
+
+
+def leaderboard():
+    rows_ = [{"player": k, "elo": v["elo"], "games": len(v["history"])} for k, v in read(path("players.json"), {}).items()]
+    return sorted((r for r in rows_ if r["games"]), key=lambda r: -r["elo"])
+
+
 def elo(player):
     return read(path("players.json"), {}).get(player, {}).get("elo", START_ELO)
 
 
-def update_elo(player, opponent, score, game_id):
-    with LOCK:
-        p = path("players.json")
-        d = read(p, {})
+def update_elo(player, opponent, score, game_id, parts):
+    with players() as d:
         me = d.setdefault(player, {"elo": START_ELO, "history": []})
         expected = 1 / (1 + 10 ** ((opponent - me["elo"]) / 400.0))
         me["elo"] = round(me["elo"] + 40 * (score - expected))
-        me["history"].append({"game": game_id, "score": round(score, 2), "elo": me["elo"]})
-        write(p, d)
+        me["history"].append({"game": game_id, "score": round(score, 2), "elo": me["elo"], "parts": parts})
         return me["elo"]
 
 

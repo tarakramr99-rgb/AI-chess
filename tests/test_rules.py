@@ -1,4 +1,5 @@
 """Run: python3 -m unittest discover tests   (scripted pieces, temporary data folder, no models)"""
+import json
 import os
 import sys
 import tempfile
@@ -8,8 +9,10 @@ TMP = tempfile.TemporaryDirectory()
 os.environ["AICHESS_DATA"] = TMP.name
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from aichess import pieces, sandbox, store  # noqa: E402
+from aichess.config import MODELS  # noqa: E402
 from aichess.backend import CRASH, GOOD, WEAK, Mock  # noqa: E402
 from aichess.game import Game  # noqa: E402
+import share  # noqa: E402
 from simulate import play  # noqa: E402
 
 
@@ -30,12 +33,114 @@ class Script(Mock):
 
 
 def run(*moves):
-    g = Game.new(Script(*moves), judge="simulated", rules={"opening_pawn": False}, sync=True)
+    g = Game.new(Script(*moves), judge="computer", rules={"opening_pawn": False}, sync=True)
     g.go()
     while g.s["status"].startswith("awaiting"):
         st = g.s["status"]
         g.answer("simple") if st == "awaiting_answer" else g.approve(True) if st == "awaiting_approval" else g.rate("clear")
     return g
+
+
+class Fake(Mock):
+    """Looks like the standard live set-up, so games are rated."""
+    name = "live"
+    models = dict(MODELS)
+
+    def __init__(self, understanding, seed=3):
+        super().__init__(seed, 1)
+        self.u = understanding
+
+    def ask(self, role, system, prompt, schema, game=None):
+        r, c = super().ask(role, system, prompt, schema, game)
+        if "understanding" in r:
+            r.update(understanding=self.u, decisions=self.u)
+        return r, c
+
+
+class Elo(unittest.TestCase):
+    def test_same_scale_and_no_mixing(self):
+        good, bad = play(Fake(9), "good"), play(Fake(0), "bad")
+        for g in (good, bad):
+            g.join()
+        self.assertGreater(store.elo("model:good"), store.elo("model:bad"))
+        self.assertEqual(store.elo("someone"), 600)
+        for r in (good, bad):
+            self.assertIn("elo_after", r.s["result"], r.s["result"])
+
+    def test_unrated(self):
+        g = play(Fake(9), "x")
+        g.join()
+        self.assertTrue(g.rated())
+        self.assertFalse(g.rewind(1).rated())
+        g.s["models"] = dict(MODELS, player="claude-opus-4-6")
+        self.assertFalse(g.rated())
+
+    def test_transcript_keeps_everything(self):
+        g = Game.new(Script(("pawn", ""), ("bishop", ""), ("rook", GOOD)), judge="computer", sync=True)
+        g.go()
+        g.confused("what is a rule?")
+        g.answer("simple rules")
+        g.rate("clear", "nice", "rook") if g.s["status"] == "awaiting_rating" else None
+        t = g.transcript()
+        for x in ("what is a rule?", "explains again", "simple rules", "chooses the bishop", "engine"):
+            self.assertIn(x, t)
+
+    def test_share_and_import(self):
+        g = Game.new(Fake(5), player="Zoë B", judge="human", sync=True)
+        g.go()
+        g.answer("I am Zoë B, keep it simple")
+        while g.s["status"].startswith("awaiting"):
+            g.approve(True) if g.s["status"] == "awaiting_approval" else g.rate("clear")
+        g.join()
+        b = share.bundle([g.s["id"]])
+        text = json.dumps(b, ensure_ascii=False)
+        self.assertIn("keep it simple", text)
+        self.assertNotIn("Zoë", text)
+        with tempfile.TemporaryDirectory() as t:
+            f = os.path.join(t, "a.json")
+
+            def send():
+                with open(f, "w") as h:
+                    json.dump(b, h)
+                return share.add(f, t + "/c")
+            self.assertEqual(send(), (1, 0))
+            self.assertEqual(send(), (0, 1))
+            b["games"][0]["id"] = "../../evil"
+            self.assertRaises(ValueError, send)
+
+    def test_stop_restart_continue(self):
+        from aichess import seat, server
+        server.BACKEND = b = Mock(1, 1)
+        g = Game.new(b, player="model:m", judge="computer", sync=True)
+        plain, calls = b.ask, []
+
+        def ask(role, *a):
+            calls.append(role)
+            if calls.count("judge") == 2:
+                g.s["stopped"] = True
+            return plain(role, *a)
+        b.ask = ask
+        seat.run(g)
+        self.assertIsNone(g.s["result"])
+        g.save()
+        b.ask = plain
+        server.GAMES.clear()  # as after closing the app
+        h = server.get(g.s["id"])
+        self.assertTrue(h.s["stopped"])
+        server.begin(h)
+        server.RUNNING[h.s["id"]].join()
+        self.assertEqual((h.s["status"], h.s["recap"] is not None), ("checkmate", True), h.s["error"])
+
+    def test_directing_a_piece(self):
+        class B(Mock):
+            def ask(self, role, system, prompt, schema, game=None):
+                if role == "player":
+                    return {"piece": "rook" if "LEGAL PIECES: rook (the user" in prompt else "bishop", "instruction": "", "why": ""}, 0
+                return super().ask(role, system, prompt, schema, game)
+        g = Game.new(B(), judge="computer", rules={"opening_pawn": False}, sync=True)
+        g.go()
+        g.rate("clear", "", "rook")
+        self.assertEqual([m["piece"] for m in g.s["moves"]], ["bishop", "rook"])
 
 
 class Rules(unittest.TestCase):
@@ -66,7 +171,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g._hash(), before)
 
     def test_unclear_twice_captures(self):
-        g = Game.new(Script(("bishop", ""), ("bishop", "")), judge="simulated", rules={"opening_pawn": False}, sync=True)
+        g = Game.new(Script(("bishop", ""), ("bishop", "")), judge="computer", rules={"opening_pawn": False}, sync=True)
         g.go()
         g.rate("unclear")
         self.assertEqual((g.s["status"], g.s["captures"]), ("awaiting_rating", []))
@@ -74,7 +179,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.s["captures"][0]["piece"], "bishop")
 
     def test_confused_by_a_question(self):
-        g = Game.new(Script(("pawn", ""), ("bishop", "")), judge="simulated", sync=True)
+        g = Game.new(Script(("pawn", ""), ("bishop", "")), judge="computer", sync=True)
         g.go()
         g.confused()
         m = g.s["moves"][0]
@@ -84,7 +189,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.s["status"], "awaiting_rating")
 
     def test_opening_is_a_pawn(self):
-        self.assertEqual(Game.new(Mock(), judge="simulated").legal(), ["pawn"])
+        self.assertEqual(Game.new(Mock(), judge="computer").legal(), ["pawn"])
 
     def test_many_random_games_end_and_leave_elo_alone(self):
         for i in range(40):

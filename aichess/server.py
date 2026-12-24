@@ -2,14 +2,17 @@
 import json
 import os
 import re
+import socket
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import store
-from .config import ROOT
+from . import seat, store
+from .backend import Live
+from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
 
-GAMES, BACKEND, PORT = {}, None, 8765
-START = {"beginner": 600, "some": 1000, "expert": 1400}
+GAMES, BACKEND, PORT = {}, None, 8770
+RUNNING = {}  # computer games: id -> thread
 
 
 def problems():
@@ -33,51 +36,92 @@ def get(gid):
                 raise IllegalMove("Unknown game.")
             if s["backend"] != BACKEND.name:
                 raise IllegalMove("That game was played with the %s pieces." % s["backend"])
+            for k, v in (("stopped", False), ("recap", None), ("direct", None), ("lessons", []), ("style", s["elo"])):
+                s.setdefault(k, v)  # games saved by the first version
             if s["status"] == "thinking":
+                if s["moves"] and s["moves"][-1]["piece"] == "king" and s["moves"][-1]["exit"] is None:
+                    s["moves"].pop()
                 s.update(status="error", error="The app was closed while White was thinking.")
-            GAMES[gid] = Game(s, BACKEND)
+            computer = s["judge"] != "human"
+            s["stopped"] = computer and not s["result"]
+            GAMES[gid] = Game(s, backend(s["models"]["judge"] if computer and s.get("models") else None), sync=computer)
         return GAMES[gid]
+
+
+def backend(judge=None):
+    return Live(judge=judge) if judge and BACKEND.name == "live" else BACKEND
+
+
+def begin(g):
+    """White starts thinking; in a computer game the model also takes its turns."""
+    if g.s["judge"] == "human":
+        return g.go()
+    t = RUNNING.get(g.s["id"])
+    if t and t.is_alive():
+        raise IllegalMove("The last call is still finishing. Try again in a few seconds.")
+    g.s["stopped"] = False
+    RUNNING[g.s["id"]] = seat.start(g)
 
 
 def act(path, b):
     if path == "/api/new":
-        name = re.sub(r"\s+", " ", str(b.get("player", ""))).strip()[:30] or "you"
+        name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
+        model = b.get("model")
+        if model and model not in SEATS:
+            raise IllegalMove("Choose a model from the list.")
+        level = b.get("level") if b.get("level") in ("beginner", "some", "expert") else "beginner"
         if b.get("problem") not in [p["id"] for p in problems()]:
             raise IllegalMove("Choose a problem.")
-        with store.LOCK:
-            d = store.read(store.path("players.json"), {})
-            if name not in d:
-                d[name] = {"elo": START.get(b.get("level"), 600), "history": []}
-                store.write(store.path("players.json"), d)
-        g = Game.new(BACKEND, player=name, problem=b["problem"])
+        if model:  # models play under the same conditions as a new player
+            g = Game.new(backend(model), player="model:" + model, problem=b["problem"], judge="computer", sync=True)
+        else:
+            g = Game.new(BACKEND, player=name, problem=b["problem"], level=level)
         GAMES[g.s["id"]] = g
-        g.go()
+        begin(g)
         return g.view()
     g = get(b.get("id"))
     text = str(b.get("comment", ""))[:2000]
+    if g.s["judge"] != "human" and path not in ("/api/stop", "/api/retry", "/api/rewind"):
+        raise IllegalMove("The computer is playing this game. Stop it and rewind to take over.")
     if path == "/api/answer":
         g.answer(str(b.get("answer", ""))[:2000], comment=text)
     elif path == "/api/confused":
         g.confused(text)
     elif path == "/api/rate":
-        g.rate(b.get("rating"), text, bool(b.get("king")))
+        g.rate(b.get("rating"), text, str(b.get("next_piece", "")))
+    elif path == "/api/recap":
+        g.recap(str(b.get("text", ""))[:3000])
+    elif path == "/api/stop":
+        if g.s["judge"] == "human":
+            raise IllegalMove("Only computer games can be stopped.")
+        g.s["stopped"] = True
+        g.log("game", "stopped by the viewer")
+        g.save()
     elif path == "/api/approve":
         g.approve(bool(b.get("ok")), text)
     elif path == "/api/hint":
         g.hint()
     elif path == "/api/retry":
         with g.lock:
-            if g.s["status"] != "error":
+            if g.s["status"] != "error" and not g.s["stopped"]:
                 raise IllegalMove("Nothing to retry.")
-            g.s["status"] = "thinking"
-        g.go()
+            if g.s["status"] == "error" and g.s["judge"] == "human":
+                g.s["status"] = "thinking"
+        begin(g)
     elif path == "/api/rewind":
         with g.lock:
-            if g.s["status"] == "thinking":
+            computer = g.s["judge"] != "human"
+            if g.s["status"] == "thinking" and not g.s["stopped"]:
                 raise IllegalMove("Wait until White has moved.")
-            g = g.rewind(int(b.get("move", 0)))
+            if computer and not g.s["stopped"] and not g.s["result"]:
+                raise IllegalMove("Stop the game first.")
+            name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
+            g = g.rewind(int(b.get("move", 0)), takeover=name if computer else None)
+        g.backend = BACKEND
+        if computer and g.s["models"]:
+            g.s["models"] = dict(BACKEND.models) if BACKEND.name == "live" else None
         GAMES[g.s["id"]] = g
-        g.go()
+        begin(g)
     else:
         raise IllegalMove("Unknown action.")
     return g.view()
@@ -118,8 +162,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/home":
             return self.handle_safely(lambda: {
                 "problems": problems(), "backend": BACKEND.name,
-                "players": {k: v["elo"] for k, v in store.read(store.path("players.json"), {}).items()},
-                "lines": store.best_lines("titanic", 5)})
+                "seats": SEATS, "board": store.leaderboard(), "provisional": PROVISIONAL})
+        if path == "/api/export" and self.local():
+            import share
+            try:
+                return self.reply(200, json.dumps(share.bundle([get(q.replace("id=", "")).s["id"]]), indent=1,
+                                                  ensure_ascii=False).encode())
+            except IllegalMove as e:
+                return self.reply(400, {"error": str(e)})
+        if path == "/api/transcript" and self.local():
+            try:
+                return self.reply(200, get(q.replace("id=", "")).transcript().encode(), "text/plain")
+            except IllegalMove as e:
+                return self.reply(400, {"error": str(e)})
         if path == "/api/state":
             return self.handle_safely(lambda: get(q.replace("id=", "")).view())
         self.reply(404, {"error": "Not found"})
@@ -132,11 +187,25 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_safely(lambda: act(self.path, json.loads(raw)))
 
 
-def serve(backend, port):
+def serve(backend, port, open_browser=False):
     global BACKEND, PORT
-    BACKEND, PORT = backend, port
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print("AI-chess is running at http://localhost:%d  (Ctrl+C stops it)" % port, flush=True)
+    BACKEND = backend
+    for PORT in range(port, port + 20):  # take the next free port if another program uses this one
+        try:
+            with socket.create_connection(("127.0.0.1", PORT), .2):
+                continue
+        except OSError:
+            pass
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        raise SystemExit("Ports %d to %d are all in use. Try --port 9000." % (port, port + 19))
+    print("AI-chess is running at http://localhost:%d  (Ctrl+C stops it)" % PORT, flush=True)
+    if open_browser:
+        webbrowser.open("http://localhost:%d" % PORT)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

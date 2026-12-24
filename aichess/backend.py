@@ -21,6 +21,8 @@ class Live:
         self.models = dict(MODELS, **{k: v for k, v in models.items() if v})
 
     def ask(self, role, system, prompt, schema, game=None):
+        if role == "judge" and self.models["judge"] == "button-masher":
+            return masher(schema), 0
         cmd = ["claude", "-p", "--model", self.models[role], "--safe-mode", "--tools", "",
                "--json-schema", json.dumps(schema), "--output-format", "json",
                "--no-session-persistence", "--max-budget-usd", "0.6", "--system-prompt", system]
@@ -38,6 +40,13 @@ class Live:
         if r.get("is_error") or not isinstance(r.get("structured_output"), dict):
             raise BackendError("%s failed: %s" % (role, str(r.get("result") or r.get("subtype"))[:400]))
         return r["structured_output"], float(r.get("total_cost_usd") or 0)
+
+
+def masher(schema):
+    """A player who clicks through without thinking. It is the floor the Elo must be able to see."""
+    canned = {"action": "answer", "text": "ok", "approve": True, "note": "", "rating": "clear", "comment": "",
+              "next_piece": "", "want_hint": False, "recap": "It works and gives the answer."}
+    return {k: canned[k] for k in schema["properties"]}
 
 
 GOOD = '''"""Predict Titanic survival with one simple rule."""
@@ -79,12 +88,19 @@ class Mock:
             return {"piece": want if want in legal else legal[0], "instruction": "do it", "why": "mock"}, 0
         if role == "advisor":
             if "lessons" in schema["properties"]:
-                return {"lessons": ["mock lesson"]}, 0
+                return {"lessons": ["mock lesson"], "understanding": 5, "decisions": 5, "feedback": "mock"}, 0
             return {"quality": r.choice(["best", "good", "inaccuracy"]), "comment": "mock",
                     "best_moves": [{"piece": "rook", "idea": "write solution.py", "why": "mock"}]}, 0
         if role == "judge":
-            return {"answer": "keep it simple", "rating": r.choice(["clear"] * 5 + ["unclear", "not_wanted"]),
-                    "comment": "mock"}, 0
+            o = masher(schema)
+            if "rating" in o:
+                o["rating"] = r.choice(["clear"] * 5 + ["unclear", "not_wanted"])
+                o["next_piece"] = r.choice([""] * 4 + ["rook", "king"])
+            if "approve" in o:
+                o["approve"] = r.random() < .8
+            if "action" in o:
+                o["action"] = r.choice(["answer", "answer", "confused"])
+            return o, 0
         out = {"plain_explanation": "mock move", "expected_result": "mock"}
         piece = s["moves"][-1]["piece"] if "again" in system else s["pending_piece"]
         out.update({
