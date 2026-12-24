@@ -83,6 +83,6 @@ Play training games for all three problems (`python3 -m aichess.train --problem 
 ## Make a release
 1. Write the changes into `HISTORY.md` and commit them.
 2. Push a tag such as `v3.0.0`. GitHub builds and tests everything and prepares a draft release.
-3. Read the draft, then publish it. Publishing also puts the phone version online.
+3. Read the draft, then publish it. 
 
 The Android file is signed with the key in the repository secrets `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASS`. Keep a copy: phones accept an update only if it has the same key.

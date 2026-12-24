@@ -33,8 +33,9 @@ FIXED = {"id", "problem", "judge", "backend", "piece", "outcome", "rating", "qua
 
 
 def clean(x, name):
-    """Remove the home folder path and the player's name from every text."""
+    """Remove the home folder path, the player's name, keys and email addresses from every text."""
     if isinstance(x, str):
+        x = re.sub(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}", "(email removed)", safe.hide(x))
         x = re.sub(r"(/Users|/home|[A-Za-z]:\\+Users)[/\\]+[^/\\\s\"']+", "~", x.replace(os.path.expanduser("~"), "~"))
         return re.sub(r"(?<!\w)%s(?!\w)" % re.escape(name), "the player", x, flags=re.I) if name and name != "you" else x
     if isinstance(x, list):

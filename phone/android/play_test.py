@@ -67,7 +67,10 @@ for _ in range(60):
     if tap("You win!", "Stalemate", "Go for checkmate", "Run it", "Clear, go on", "Simple rules I can read", "Send answer") in ("You win!", "Stalemate"):
         time.sleep(1)
         shot("end")
-        log = adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace")
+        adb("shell", "input", "keyevent", "4")  # Android's own Back button leads to the page before the game
+        tap("Continue last game")
+        # Pyodide tries this harmless line to find out where it runs. That it is refused shows that the locked page works.
+        log = "\n".join(l for l in adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace").splitlines() if "load the script 'data:text/javascript,'" not in l)
         print(log[-1500:])
         sys.exit("The page reported an error" if " ERROR " in log else 0)
     time.sleep(1)

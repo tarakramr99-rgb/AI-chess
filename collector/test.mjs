@@ -35,6 +35,10 @@ assert.equal((await call("GET", "/v1/games", undefined, owner))[1].games.length,
 for (let i = 0; i < 30; i++) assert.equal((await send(game(100 + i)))[0], 200);
 assert.equal((await send(game(200)))[0], 429, "daily limit per player");
 assert.equal((await send(game(200), { install: "d".repeat(32) }))[0], 200, "others are not blocked");
+const from = async (ip, n) => (await call("POST", "/v1/games", { format: 1, consent: true, install: n.toString(16).padStart(32, "0"), delete_hash: await hash(secret), game: game(n) }, { "cf-connecting-ip": ip }))[0];
+const many = []; for (let i = 0; i < 101; i++) many.push(await from("192.0.2.1", 1000 + i));
+assert.deepEqual([many.filter((x) => x === 200).length, many.at(-1), await from("192.0.2.2", 2000)], [100, 429, 200], "one address cannot use up the day");
+assert.equal(JSON.stringify(db.prepare("SELECT * FROM senders").all()).includes("192.0.2"), false, "no addresses are stored");
 const p1 = (await call("GET", "/v1/games", undefined, owner))[1], p2 = (await call("GET", "/v1/games?after=" + p1.next, undefined, owner))[1];
 assert.deepEqual([p1.games.length, p2.games.length, p1.games[9].id === p2.games[0].id], [10, 10, false]);
 db.exec("UPDATE games SET day = '2020-01-01'");

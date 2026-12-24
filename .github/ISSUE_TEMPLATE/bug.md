@@ -8,6 +8,6 @@ labels: bug
 
 **What did you expect?**
 
-**Your system:** Mac / Linux / Windows / Android / iPhone, and the version of AI-chess
+**Your system:** Mac / Linux / Windows / Android, and the version of AI-chess
 
 Please leave out API keys, passwords and private code.

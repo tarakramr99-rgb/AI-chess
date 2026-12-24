@@ -117,7 +117,7 @@ open(a[a.index("--output-last-message") + 1], "w").write('%s')
                 self.assertEqual(providers.ask(c, "default", "sys", "hello", SCHEMA)[0], {"n": 3, "w": "a"})
                 with open(os.path.join(t, "seen")) as f:
                     seen = json.load(f)
-                self.assertEqual((seen["in"], "--model" in seen["args"], seen["schema"]["additionalProperties"]), ("hello", False, False))
+                self.assertEqual((seen["in"], "--model" in seen["args"], seen["schema"]["additionalProperties"]), ("RULES\nsys\n\nEND OF THE RULES\n\nhello", False, False))
                 self.assertIn("features.shell_tool=false", seen["args"])
                 with mock.patch.dict(os.environ, {"FAKE_ITEM": "command_execution"}), self.assertRaisesRegex(providers.ProviderError, "by itself"):
                     providers.ask(c, "x", "sys", "hello", SCHEMA)

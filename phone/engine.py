@@ -189,6 +189,21 @@ for c in ("claude-code", "codex", "ollama", "lmstudio"):  # these need a compute
     del settings.CONNECTIONS[c]
 settings.CONNECTIONS["other"]["name"] = "Another OpenAI-compatible service (https)"
 settings.HOME_CONNECTION = "anthropic"
+if os.environ.get("AICHESS_FORGET"):  # in a browser, other pages of the same publisher could read what is saved: keys stay in memory only
+    keys, load_all, save_all = {}, settings.load, settings.save
+
+    def _load():
+        s = load_all()
+        for c, k in keys.items():
+            s["connections"].setdefault(c, {})["key"] = k
+        return s
+
+    def _save(s):
+        keys.clear()
+        keys.update({c: v["key"] for c, v in s["connections"].items() if v.get("key")})
+        save_all(dict(s, connections={c: {k: x for k, x in v.items() if k != "key"} for c, v in s["connections"].items()}))
+
+    settings.load, settings.save = _load, _save
 
 
 def practice(on=None):

@@ -21,8 +21,8 @@ jobs:
           persist-credentials: false
       - name: Build the app
         env:
-          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEYSTORE: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE || '' }}  # only a release may use the key
+          KEYSTORE_PASS: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASS || '' }}
           VERSION: ${{ inputs.version || '0.0.1' }}
         run: |
           if [ -z "$ANDROID_KEYSTORE" ] && [ "$GITHUB_REF_TYPE" = tag ]; then

@@ -67,6 +67,8 @@ await ev("api('/api/teach', { id: s.id }).then(() => api('/api/teach', { id: s.i
 check('the teacher gives a lesson and answers', await ev('!!s.lesson && s.asked.length == 1'), await ev("$('err').textContent"));
 check('programs run on the phone', /king [01]$/.test(moves), await ev('s.moves.at(-1).output'));
 check('the page has no wide content', await ev('document.documentElement.scrollWidth <= innerWidth'));
+await ev("api('/api/setup/connection', { id: 'openai', key: 'test-key-123456' })");
+const known = "api('/api/setup').then((x) => x.connections.find((c) => c.id == 'openai').has_key)", had = await ev(known);
 await wait(1500); // the game is saved shortly after the last change
 await cmd('Page.navigate', { url });
 await until("typeof s != 'undefined' && !!s?.result"); // you are where you were
@@ -74,6 +76,7 @@ await ev("$('home').click()");
 await until("!!document.querySelector('#cont')");
 await ev("document.querySelector('#cont').click()");
 await until('!!s?.result');
+check('the page forgets keys when it is closed', had === true && (await ev(known)) === false);
 await ev('history.back()');
 await until("!!document.querySelector('#cont')");
 check('the game is still there after a restart', true);

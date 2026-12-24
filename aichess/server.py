@@ -12,7 +12,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import book, cloud, project, providers, rules, sandbox, seat, settings, store, train
+from . import book, cloud, project, providers, rules, safe, sandbox, seat, settings, store, train
 from .backend import BackendError, Live
 from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
@@ -144,6 +144,8 @@ def learned(problem):
 
 def act(path, b):
     """Carry out one click. Returns what the page needs to show next."""
+    if path != "/api/setup/connection":  # the only place where a key belongs
+        b = safe.hide(b)
     if path == "/api/quit" and APP:
         threading.Timer(.5, Handler.srv.shutdown).start()
         return {}

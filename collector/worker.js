@@ -1,6 +1,6 @@
 // AI-chess collector: receives games that players chose to share.
-// Anyone may add a game or delete their own. Only the owner may read. No IP addresses are stored.
-const MAX_BYTES = 1_500_000, PER_PLAYER_DAY = 30, TOTAL_DAY = 1000, KEEP_DAYS = 365, MAX_DB = 450_000_000;
+// Anyone may add a game or delete their own. Only the owner may read. No IP addresses are stored, only a daily hash that is deleted after a day.
+const MAX_BYTES = 1_500_000, PER_PLAYER_DAY = 30, PER_ADDRESS_DAY = 100, TOTAL_DAY = 1000, KEEP_DAYS = 365, MAX_DB = 450_000_000;
 const PIECES = new Set(["pawn", "knight", "bishop", "rook", "queen", "king"]);
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, GAME = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
 
@@ -33,8 +33,8 @@ export function validGame(g) {
 }
 
 async function add(request, env) {
+  const ip = request.headers.get("cf-connecting-ip") || "none"; // used for the limits only
   if (env.LIMIT) {
-    const ip = request.headers.get("cf-connecting-ip") || "none"; // used for this check only
     if (!(await env.LIMIT.limit({ key: ip })).success) return reply(429, { error: "Too many uploads. Try again later." });
   }
   const text = await readLimited(request);
@@ -47,6 +47,9 @@ async function add(request, env) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(install = ?1), 0) AS mine FROM games WHERE day = ?2").bind(install, day).all(), n = r.results[0];
   if (r.meta && r.meta.size_after > MAX_DB) return reply(503, { error: "The collection is full." });
   if (n.mine >= PER_PLAYER_DAY || n.total >= TOTAL_DAY) return reply(429, { error: "The daily limit is reached." });
+  const who = await sha([env.OWNER_TOKEN, day, ip].join());
+  const sent = await env.DB.prepare("INSERT INTO senders (day, who, n) VALUES (?1, ?2, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1 RETURNING n").bind(day, who).first();
+  if (sent.n > PER_ADDRESS_DAY) return reply(429, { error: "The daily limit is reached." });
   const id = await sha(install + b.game.id); // sending a game twice changes nothing
   await env.DB.prepare("INSERT INTO games (id, install, day, delete_hash, game) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING")
     .bind(id, install, day, b.delete_hash, JSON.stringify(b.game)).run();
@@ -87,5 +90,6 @@ export default {
   async scheduled(event, env) {
     const old = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
     await env.DB.prepare("DELETE FROM games WHERE day < ?1").bind(old).run();
+    await env.DB.prepare("DELETE FROM senders WHERE day < ?1").bind(new Date().toISOString().slice(0, 10)).run();
   },
 };

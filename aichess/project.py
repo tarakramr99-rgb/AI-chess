@@ -142,6 +142,9 @@ def _copy(src, to, everything=False):
         if len(content) > BIGGEST and not everything:
             left.append(n + " (larger than 1 MB)")
             continue
+        if not everything and safe.KEY.search(content.decode("utf-8", "replace")):
+            left.append(n + " (holds a key)")
+            continue
         count, size = count + 1, size + len(content)
         if count > MOST_FILES or size > MOST_BYTES:
             raise ValueError("This project is too large: at most %d files and %d MB. Try one part of it." % (MOST_FILES, MOST_BYTES // 1_000_000))

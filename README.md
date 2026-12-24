@@ -35,7 +35,6 @@ Download the file for your system from the [newest release](https://github.com/t
 | **Linux** | `AI-chess-…-linux.tar.gz` | `sudo apt install python3 bubblewrap git` (or the same for your system), unpack, run `./start-linux.sh` |
 | **Windows** | `AI-chess-…-windows.zip` | Needs [WSL](https://learn.microsoft.com/windows/wsl/install) with `python3` and `bubblewrap` inside it. Unpack, double-click `start-windows.bat`, open the address it shows. |
 | **Android** | `AI-chess-…-android.apk` | Open the file on your phone and allow the installation. Android 8 or newer. |
-| **iPhone** | no file needed | Open [tarakramr99-rgb.github.io/AI-chess](https://tarakramr99-rgb.github.io/AI-chess/) in Safari, then **Share > Add to Home Screen**. |
 
 macOS and Android warn about apps that are not from their stores. `SHA256SUMS.txt` in the release lets you check that your file is the original.
 
@@ -101,17 +100,29 @@ python3 play.py --mock
 - **Go back:** rewind to any move and try another line.
 - **Elo:** one scale for people and models, based on how well you steer and understand. Games with your own rules, models or code are unrated.
 
-## Phone version
+## Android version
 
 A smaller version that needs no computer. Python runs inside the app, and you use your own API key. It has the three problems, but not your own projects, sign-ins or free commands.
 
-The [web page](https://tarakramr99-rgb.github.io/AI-chess/) for iPhones works in any modern browser. Your key and games stay on your device: the page sends your key only to the AI service you chose.
+Your games and your key stay inside the app. It sends your key only to the AI service you chose. There is no iPhone version yet.
 
 ## Is it safe?
 
 The AI only proposes moves. Commands run in a locked folder without internet that can't read your home folder or change files outside it, and the queen and king wait for your OK. If the lock doesn't work on your system, real games don't start.
 
-What you type and the game's files go to the AI service you choose. Your keys and games stay on your device. No lock is perfect, so don't play on a computer with secrets you can't risk. Details: [SECURITY.md](SECURITY.md)
+No lock is perfect, so don't play on a computer with secrets you can't risk. Details: [SECURITY.md](SECURITY.md)
+
+## What stays with you, and what doesn't
+
+| Stays on your device | Leaves your device |
+|---|---|
+| your API keys (each one goes only to its own service) | **everything you type in a real game, and the code the pieces work with:** to the AI service you choose |
+| your saved games, name and Elo | your voice, if you press Dictate: often to the maker of your browser |
+| your original project, which is never changed | games you decide to share |
+
+**We can't control what an AI service does with your text and code.** It may keep them, and some plans use them for training. So don't type passwords or personal details, and don't load code you may not pass on. To keep everything at home, use a model on your own computer. Practice mode and the demos send nothing.
+
+The full list, and what you are responsible for: **[PRIVACY.md](PRIVACY.md)**
 
 ## Share a game
 
@@ -134,6 +145,7 @@ Change the engine, the rules or the problems: the [MIT licence](LICENSE) allows 
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to help, and how to add a problem |
 | [PLAN.md](PLAN.md) | what comes next, and known limits |
 | [HISTORY.md](HISTORY.md) | how the project was built, and what went wrong |
+| [PRIVACY.md](PRIVACY.md) | what stays on your device, what doesn't, and what you are responsible for |
 | [SECURITY.md](SECURITY.md) | what is protected, and how to report a hole |
 | [THIRD_PARTY.md](THIRD_PARTY.md) | data and software by others |
 

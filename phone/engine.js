@@ -4,7 +4,7 @@ let py, attempt, FS, count = 0, saving = Promise.resolve();
 const runs = {}, active = new Set();
 
 async function boot() {
-  py = await loadPyodide({ indexURL: new URL('./py/', location.href).href, env: { HOME: '/tmp', AICHESS_DATA: '/keep/data', AICHESS_CONFIG: '/keep/settings.json' } });
+  py = await loadPyodide({ indexURL: new URL('./py/', location.href).href, env: { HOME: '/tmp', AICHESS_DATA: '/keep/data', AICHESS_CONFIG: '/keep/settings.json', ...(location.hostname == 'ai-chess.invalid' ? {} : { AICHESS_FORGET: '1' }) } });
   FS = py.FS;
   FS.mkdirTree('/keep'); FS.mount(FS.filesystems.IDBFS, {}, '/keep');
   await new Promise((ok, no) => FS.syncfs(true, (e) => (e ? no(e) : ok())));

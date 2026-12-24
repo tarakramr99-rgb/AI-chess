@@ -6,8 +6,8 @@ Why Cloudflare: the free plan allows 100,000 requests a day and 500 MB per datab
 
 ## Safeguards
 - Anyone can add a game or delete their own with a secret code. Only the owner can read.
-- Checked format, 1.5 MB per game, 30 games a day per player, 1,000 a day in total, 10 uploads a minute per address, and it stops at 450 MB.
-- No names and no IP addresses are stored. Games are deleted after one year.
+- Checked format, 1.5 MB per game, 30 games a day per player, 100 per address, 1,000 a day in total, 10 uploads a minute per address, and it stops at 450 MB.
+- No names and no IP addresses are stored. To count uploads per address, it keeps a hash that changes every day and is deleted the next night. Games are deleted after one year.
 - What arrives is untrusted. It goes to `inbox/` for a person to read, and never straight into prompts, lessons or Elo.
 
 ## Deploy (owner, about 10 minutes)

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 TMP = tempfile.TemporaryDirectory()
 os.environ.setdefault("AICHESS_DATA", TMP.name)
 os.environ.setdefault("AICHESS_CONFIG", os.path.join(TMP.name, "settings.json"))
-from aichess import book, providers, store, train  # noqa: E402
+from aichess import book, project, providers, safe, sandbox, server, settings, store, train  # noqa: E402
 from aichess.backend import Mock  # noqa: E402
 from aichess.game import Game, IllegalMove  # noqa: E402
 
@@ -115,9 +115,61 @@ class Replies(unittest.TestCase):
         old = providers._open, providers.TIMEOUT
         providers._open, providers.TIMEOUT = (lambda *a, **k: Slow()), .3
         try:
-            self.assertRaises(OSError, providers.send, "https://example.com", b"", {})
+            self.assertRaises(providers.ProviderError, providers.send, "https://example.com", b"", {})
         finally:
             providers._open, providers.TIMEOUT = old
+
+    def test_keys_never_leave(self):
+        key = "sk-ant-" + "a1B2" * 10
+        self.assertEqual(safe.hide({"a": ["x %s y" % key], "n": 1}), {"a": ["x (key removed) y"], "n": 1})
+        self.assertEqual(safe.hide("task-list and sk-learn stay"), "task-list and sk-learn stay")
+        seen, old = [], providers.CALL
+        providers.CALL = {"x": lambda c, model, system, prompt, schema: seen.append(system + prompt) or ({}, providers.use(0, 0))}
+        try:
+            providers.ask({"kind": "x"}, "m", "rules " + key, "answer " + key, {"type": "object", "properties": {}})
+        finally:
+            providers.CALL = old
+        self.assertNotIn(key, seen[0])
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(t + "/in")
+            for n, text in (("config.py", "KEY = '%s'" % key), ("main.py", "print(1)")):
+                with open(os.path.join(t, "in", n), "w") as f:
+                    f.write(text)
+            self.assertEqual(project._copy(t + "/in", t + "/out"), ["config.py (holds a key)"])
+            self.assertEqual(os.listdir(t + "/out"), ["main.py"])
+
+    def test_a_shared_game_holds_nothing_private(self):
+        import share
+        text = "I am Kim, kim.lee+x@mail.example.org, sk-ant-%s, %s/notes" % ("a1B2" * 10, os.path.expanduser("~"))
+        self.assertEqual(share.clean([text], "Kim"), ["I am the player, (email removed), (key removed), ~/notes"])
+
+    def test_instructions_are_not_on_the_command_line(self):
+        with tempfile.TemporaryDirectory() as t:
+            for name, body in (("claude", 'echo "$@" > "%s/words"; for x; do last="$x"; done; cat "$last" > "%s/rules"; echo \'{"structured_output": {}}\''), ("codex", 'echo "$@" > "%s/words"; cat > "%s/rules"; exit 1')):
+                with open(os.path.join(t, name), "w") as f:
+                    f.write("#!/bin/sh\n" + body % (t, t))
+                os.chmod(os.path.join(t, name), 0o755)
+            old = os.environ["PATH"]
+            os.environ["PATH"] = t + ":" + old
+            try:
+                for f in (providers.claude_code, providers.codex):
+                    try:
+                        f({}, "m", "MY-RULES", "MY-PROMPT", {"type": "object", "properties": {}})
+                    except providers.ProviderError:
+                        pass
+                    with open(t + "/words") as w, open(t + "/rules") as r:
+                        words, rules = w.read(), r.read()
+                    self.assertIn("MY-RULES", rules)
+                    self.assertNotIn("MY-", words)
+            finally:
+                os.environ["PATH"] = old
+
+    @unittest.skipUnless(sys.platform == "darwin", "Mac only")
+    def test_a_command_cannot_see_which_files_you_have(self):
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as other:
+            open(other + "/diary.txt", "w").close()
+            code, out = sandbox.run(["/usr/bin/env", "python3", "-c", "import os\nfor p in %r:\n    try: os.lstat(p); print('SEEN', p)\n    except OSError: print('no')\nopen('ok','w').close(); print(os.path.realpath('.') != '')" % [other + "/diary.txt", os.path.expanduser("~/Library"), os.path.expanduser("~/.zshrc")]], t)
+            self.assertEqual((code, out.split()), (0, ["no", "no", "no", "True"]))
 
     def test_games_are_private(self):
         store.append("private.jsonl", {})

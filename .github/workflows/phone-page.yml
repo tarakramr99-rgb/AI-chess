@@ -1,7 +1,5 @@
-name: Phone page
+name: Phone page (not in use)  # a page for iPhones, kept for later: it runs only when started by hand
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read

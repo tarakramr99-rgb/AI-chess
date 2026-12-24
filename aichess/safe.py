@@ -4,6 +4,7 @@ So no path is ever checked first and opened later: every folder on the way is op
 (O_NOFOLLOW). Nothing outside the game folder can be reached, whatever a program does at the same time."""
 import contextlib
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -63,6 +64,20 @@ def opened(ws, name):
 def text(ws, name, limit=2_000_000):
     with opened(ws, name) as f:
         return f.read(limit).decode("utf-8", "replace")
+
+
+# What keys of well-known services look like. A key must never reach a model, a saved game or a shared file.
+KEY = re.compile(r"\b(?:sk-[\w-]{20,}|sk_live_\w{16,}|rk_live_\w{16,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,}|xox[abposr]-[\w-]{20,}|hf_\w{30,}|npm_\w{36})"
+                 r"|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+
+
+def hide(x):
+    """The same text, list or dictionary, with every key replaced."""
+    if isinstance(x, str):
+        return KEY.sub("(key removed)", x)
+    if isinstance(x, list):
+        return [hide(v) for v in x]
+    return {k: hide(v) for k, v in x.items()} if isinstance(x, dict) else x
 
 
 class TooMuch(ValueError):

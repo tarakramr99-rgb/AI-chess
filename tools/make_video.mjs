@@ -83,7 +83,7 @@ if (KIND == 'promo') {
   await card('<span class="num">2</span><h2>Mac</h2><p>Open the .dmg and drag AI-chess to Applications.<br>The first time, macOS says it cannot check the app.<br>Go to <b>System Settings &gt; Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p>', 7000, 'move');
   await card('<span class="num">2</span><h2>Linux</h2><p>Install two helpers, unpack the file and start it.</p><code>sudo apt install python3 bubblewrap git</code><code>./start-linux.sh</code><p>Ubuntu 24.04 needs one more line: see the README.</p>', 6200, 'move');
   await card('<span class="num">2</span><h2>Windows</h2><p>Install WSL once, in PowerShell as administrator. In the Ubuntu window that opens, install the helpers. Then unpack the .zip and double-click <b>start-windows.bat</b>.</p><code>wsl --install</code><code>sudo apt install python3 bubblewrap</code>', 7600, 'move');
-  await card('<span class="num">2</span><h2>On a phone</h2><p><b>Android:</b> open the .apk file and allow the installation.<br><b>iPhone:</b> open this page in Safari, then choose Share and Add to Home Screen.</p><code>tarakramr99-rgb.github.io/AI-chess</code>', 6000, 'move');
+  await card('<span class="num">2</span><h2>Android</h2><p>Open the .apk file on your phone and allow the installation.<br>You need Android 8 or newer and your own API key.</p>', 6000, 'move');
   await card('<span class="num">3</span><h2>Connect an AI</h2><p>Do this once, in Setup.</p>', 2600, 'ask');
   await ev("$('navsetup').click()"); await wait(500); await clear();
   await say('Use Claude Code or Codex if you have them, paste an API key, or run a model on your own computer.'); await wait(5200);

@@ -46,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write      # for the proof of origin
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -55,6 +57,11 @@ jobs:
           pattern: download-*
           merge-multiple: true
           path: files
+      - name: Sign a proof that these files were built here from this code
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: files/*
       - name: Prepare a draft release
         env:
           GH_TOKEN: ${{ github.token }}

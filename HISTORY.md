@@ -118,4 +118,8 @@ So it separates careless from careful players. One game each cannot rank the two
 - **The dollar limit of the training did nothing with API keys,** because only Claude Code tells its price. Other services are now counted with a high guess.
 - A long nonsense reply from an AI service could freeze the game, and a very slow one could hold it for hours. Both are now cut off.
 - Saved games could be read by other people on the same computer. They are now private.
+- A web page for iPhones is ready but not released: other pages at the same web address could read what it saves. Until it has its own address, it forgets the API key when it is closed. Version 3 is for Mac, Windows, Linux and Android.
+- A key pasted into an answer, or left inside a loaded file, is recognised and never sent to a model.
+- On a Mac, a command can no longer find out which files exist in the home folder.
+- Players are now told before their first real game what leaves their device and what nobody here can control. The full list is in PRIVACY.md.
 - Tools used to build the releases are now fixed to exact versions, so nobody can swap them.

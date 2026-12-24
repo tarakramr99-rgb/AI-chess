@@ -40,6 +40,17 @@ def _q(path):
     return '"' + os.path.realpath(path).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _way(*paths):
+    """Every folder above these paths."""
+    out = set()
+    for p in paths:
+        p = os.path.realpath(p)
+        while p != "/":
+            p = os.path.dirname(p)
+            out.add(p)
+    return sorted(out)
+
+
 def _mac(argv, folder, reach, scratch):
     private = " ".join("(subpath %s)" % _q(p) for p in ("/Users", "/Volumes", "/private/tmp", "/private/var/folders", ROOT, DATA))
     profile = (
@@ -53,11 +64,12 @@ def _mac(argv, folder, reach, scratch):
         # setsid and setpgid: nothing may leave the group that is ended after the command
         "(deny syscall-unix (syscall-number 147 82))"
         "(deny process-exec (literal \"/usr/bin/osascript\") (literal \"/usr/bin/open\") (literal \"/bin/launchctl\"))"
-        "(deny file-write*)(deny file-read-data %s)"
+        "(deny file-write*)(deny file-read* %s)"
+        "%s"  # only the way to its own folders is visible, so it cannot even find out which files you have
         "%s(allow file-read* file-read-data file-write* (subpath %s) (subpath %s))"
         "(allow file-write* (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (regex #\"^/dev/fd/\"))"
         # your other Terminal windows: what you type there is private
-        "(deny file-read-data file-write* file-ioctl (regex #\"^/dev/(tty|pty|cu)\"))" % (private, "".join("(allow file-read* file-read-data (subpath %s))" % _q(p) for p in reach["read"]), _q(folder), _q(scratch)))
+        "(deny file-read-data file-write* file-ioctl (regex #\"^/dev/(tty|pty|cu)\"))" % (private, "".join("(allow file-read-metadata (literal %s))" % _q(p) for p in _way(folder, scratch, *reach["read"], *reach["path"])), "".join("(allow file-read* file-read-data (subpath %s))" % _q(p) for p in reach["read"]), _q(folder), _q(scratch)))
     programs = os.path.join(scratch, "bin")  # only Python itself: its own folder also holds a compiler that does not work in here
     os.makedirs(programs, exist_ok=True)
     for name in ("python3", "python"):

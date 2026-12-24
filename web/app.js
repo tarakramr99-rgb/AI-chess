@@ -59,7 +59,7 @@ async function reopen(to) {
     for (const [b, text] of [['plan', 'planmsg'], ['mkown', 'ownmsg']]) if ($(b)) { $(b).disabled = false; $(text).textContent = ''; }
     return;
   }
-  const open = { start, rules, setup: () => setup(), advanced: () => advanced(), own: () => own(), next: () => own(to.arg), engine: () => engineRoom(to.arg), game: async () => show(await get('/api/state?id=' + to.arg)), demo: () => Demo.play(to.arg) }[to.name];
+  const open = { start, rules, privacy, setup: () => setup(), advanced: () => advanced(), own: () => own(), next: () => own(to.arg), engine: () => engineRoom(to.arg), game: async () => show(await get('/api/state?id=' + to.arg)), demo: () => Demo.play(to.arg) }[to.name];
   try { await (open || start)(); } catch (e) { if (e == LATE) return; await start(); fail(e); }
 }
 addEventListener('popstate', (e) => { if (e.state?.key) reopen(e.state).catch(fail); });
@@ -204,7 +204,7 @@ async function setup(note = '') {
       : x.kind == 'claude-code'
       ? (set.claude ? '<p class="ok">Claude Code is installed.</p>' : `<p class="bad">Claude Code is not installed.</p><p>Follow <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">Anthropic's instructions</a>, then run <span class="cmd">claude</span> once in a terminal and sign in.</p>`) + '<p class="dim">Uses your own Claude account and its limits. AI-chess never sees your password.</p>'
       : `${x.url_editable ? `<label>Address<input data-url="${x.id}" value="${esc(x.url)}" placeholder="https://example.com/v1"></label>` : ''}<label>API key${x.needs_key ? '' : ' (usually not needed)'}<input type="password" autocomplete="off" data-key="${x.id}" placeholder="${x.has_key ? 'Saved. Type to replace it.' : 'Paste your key'}"></label>
-        ${x.id == 'ollama' ? '<p class="dim">Start Ollama and download a model first. Small models often struggle with this game.</p>' : x.id == 'lmstudio' ? '<p class="dim">In LM Studio, load a model and start the local server.</p>' : `<p class="dim">Calls are billed by that service. ${set.phone ? 'The key is stored only in this app on this device. Set a spending limit for it at the service.' : 'The key is stored only on this computer, in a file only you can read.'}</p>`}<div class="row"><button data-save="${x.id}">Save</button></div>`;
+        ${x.id == 'ollama' ? '<p class="dim">Start Ollama and download a model first. Small models often struggle with this game.</p>' : x.id == 'lmstudio' ? '<p class="dim">In LM Studio, load a model and start the local server.</p>' : `<p class="dim">Calls are billed by that service. ${set.phone ? (location.hostname == 'ai-chess.invalid' ? 'The key is stored only in this app on this device.' : 'This page forgets the key when you close it, so that no other page can read it. Keep it in your password manager.') + ' Set a spending limit for it at the service.' : 'The key is stored only on this computer, in a file only you can read.'}</p>`}<div class="row"><button data-save="${x.id}">Save</button></div>`;
     return `<details class="card" ${used.includes(x.id) && !x.ready ? 'open' : ''}><summary><strong>${esc(x.name)}</strong> <span class="${x.ready ? 'ok' : 'dim'}">${x.ready ? (x.needs_key || ['claude-code', 'codex'].includes(x.kind) ? 'ready' : 'ready when that app is running') : 'not set up'}${used.includes(x.id) ? ', in use' : ''}</span></summary><div style="margin-top:8px">${body}</div></details>`;
   };
   const fix = set.system == 'mac' ? 'Open Terminal, run the line below and accept the installation.<span class="cmd">xcode-select --install</span>' : 'On Ubuntu or Debian, run the line below, then restart the game.<span class="cmd">sudo apt install python3 bubblewrap</span>Ubuntu 24.04 also needs the <a href="https://github.com/tarakramr99-rgb/AI-chess#only-on-ubuntu-2404" target="_blank" rel="noopener">step in the README</a>.';
@@ -605,7 +605,7 @@ function poll() {
 async function click(b) {
   const d = b.dataset, val = () => $('note')?.value || '';
   if (d.practice != null) { await api('/api/practice', { on: !!d.practice }); return start(); }
-  if (d.go) return { setup, rules, start, own: () => own(), next: () => own({ game: s.id, protected: home.problems.find((p) => p.id == s.problem)?.protected || [] }), advanced: () => advanced(), demos: () => Demo.play('win') }[d.go]();
+  if (d.go) return { setup, rules, privacy, start, own: () => own(), next: () => own({ game: s.id, protected: home.problems.find((p) => p.id == s.problem)?.protected || [] }), advanced: () => advanced(), demos: () => Demo.play('win') }[d.go]();
   if (d.demo != null) return Demo.press(d.demo);
   if (d.over) { closeOver(); if (d.over == 'recap') { sel = null; draw(); $('note')?.focus(); } else { if (matchMedia('(max-width:760px)').matches) document.querySelector('[data-tab=moves]').click(); sel = 1; draw(); } return; }
   if (d.who) { who = d.who; return mode(); }
@@ -620,6 +620,7 @@ async function click(b) {
   if (d.rw) closeOver();
   if (d.rw) return send('/api/rewind', { move: +d.rw, player: localStorage.name || '', why: $('why')?.value ?? (s.status == 'stalemate' ? 'broken' : '') });
   if ('learned' in d) return engineRoom(d.learned || pick || s?.problem);
+  if ((d.bench || d.train || ['new', 'plan'].includes(b.id)) && !await informed(b)) return;
   if (d.bench) return bench(d.bench);
   if ('train' in d) return training(b);
   if ('teachai' in d) return send('/api/feedback', { helped: +$('helped').value || null, wasted: +$('wasted').value || null, text: $('better').value });
@@ -655,7 +656,32 @@ async function click(b) {
     case 'delshared': await api('/api/setup/delete-shared', {}); return setup('Your shared games are deleted.');
   }
 }
+/* What a player must know once, before something leaves the device for the first time. */
+const STAYS = ['Your API keys. Each one goes only to its own service.', 'Your saved games, your name and your Elo.', 'Your original project. The game works on a copy.'];
+const LEAVES = ['<strong>Everything you type in a real game</strong>, and the code, files and results the pieces work with. They go to the AI service you chose in Setup.', 'Your voice, if you press Dictate. Many browsers send it to their maker.', 'Games that you decide to share.'];
+const DONT = 'Don\'t type passwords, keys or personal details, and don\'t load code you may not pass on.';
+const list = (a) => `<ul>${a.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+function once(key, title, html, b) { // true = the player already knows
+  if (localStorage[key]) return true;
+  const d = document.createElement('dialog');
+  d.innerHTML = `<h2>${title}</h2>${html}<div class="row"><button class="go" value="1">I understand, go on</button><button value="">Cancel</button></div>`;
+  d.onclick = (e) => { const x = e.target.closest('button'); if (!x) return; e.stopPropagation(); d.close(); if (x.value) { localStorage[key] = '1'; b.click(); } };
+  d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
+async function informed(b) {
+  home ||= await api('/api/home');
+  return home.setup.practice || once('knows', 'Before your first real game', `<p>A real game needs an AI, so some things leave your device:</p>${list(LEAVES.slice(0, 1))}<p><strong>We can't control what that service does with them.</strong> It may keep them, and some plans use them for training. Its terms apply.</p><p>${DONT} The game can't recognise everything that is private.</p><p>Your keys, saved games and name stay on your device. Everything else is under <strong>Privacy</strong> at the top.</p>`, b);
+}
+function privacy() {
+  const more = (f, t) => `<a href="https://github.com/tarakramr99-rgb/AI-chess/blob/main/${f}" target="_blank" rel="noopener">${t}</a>`;
+  page(`<h1>Privacy</h1><p class="lead">The game runs on your own device. The AI usually doesn't.</p><div class="stack" style="max-width:760px">
+  <div class="card"><h2>What stays on your device</h2>${list(STAYS)}<p>There are no ads, no tracking and no usage statistics. Practice mode and demo games send nothing.</p></div>
+  <div class="card"><h2>What leaves your device</h2>${list(LEAVES)}</div>
+  <div class="card"><h2>What we can't control</h2><p>Once something has reached an AI service, we can't see, protect or delete it. That service decides how long it keeps your words and code, who may read them, and whether they train its models. Read its terms and privacy settings.</p><p style="margin-top:8px">${window.PHONE ? 'To keep everything at home, use the computer version with a model that runs on your own computer.' : 'To keep everything at home, choose Ollama or LM Studio in Setup for every role, with a model that runs on your computer.'}</p></div>
+  <div class="card"><h2>What you are responsible for</h2>${list([DONT + ' The game removes well-known kinds of keys, but it can\'t recognise everything.', 'You choose the AI service and pay it. Set a spending limit there.', 'AI makes mistakes. Read and test its code before you use it.'])}<p>The game is free and comes without any warranty.</p><p style="margin-top:8px">${more('PRIVACY.md', 'The full list')} · ${more('SECURITY.md', 'How the game is protected')} · ${more('LICENSE', 'Licence')}</p></div></div>`, 'Privacy', 'privacy');
+}
 function dictate(b) {
+  if (!once('voice', 'Before you dictate', '<p>Your browser turns your voice into text. Many browsers send the recording to their maker for this. We can\'t control what happens to it there.</p><p>To avoid this, type instead.</p>', b)) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!R) return fail('This browser has no dictation. Your computer may have its own: on a Mac, press the microphone key.');
   const r = new R(); b.textContent = 'Listening…';
