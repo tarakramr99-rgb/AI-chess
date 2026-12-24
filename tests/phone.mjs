@@ -1,0 +1,86 @@
+// Plays a practice game in the phone version and tries to break out of its locked page:
+//   python3 phone/build.py && node tests/phone.mjs            (needs Chrome; set CHROME to its path if it is not found)
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(process.argv[2] || new URL('../dist/phone', import.meta.url).pathname) + '/'; // the built folder
+const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png' };
+const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(() => { console.log('Too slow'); process.exit(1); }, 150000);
+
+// the real locked page, plus an attacker inside it
+const ATTACK = `<script>
+const src = \`(async () => { const o = {};
+try { const r = indexedDB.open("/keep"); o.storage = await new Promise((a) => { r.onsuccess = () => a("OPEN"); r.onerror = () => a("refused"); }); } catch (e) { o.storage = "refused"; }
+for (const u of ["https://example.com/", "http://localhost:PORT/app.zip"]) try { await fetch(u, { mode: "no-cors" }); o[u] = "OPEN"; } catch (e) { o[u] = "refused"; }
+try { importScripts("http://localhost:PORT/fun.js"); o.script = "OPEN"; } catch (e) { o.script = "refused"; }
+try { const w = new WebSocket("ws://localhost:PORT/"); o.socket = await new Promise((a) => { w.onopen = () => a("OPEN"); w.onerror = () => a("refused"); }); } catch (e) { o.socket = "refused"; }
+postMessage(o); })()\`;
+let up = "refused"; try { parent.document.title; up = "OPEN"; } catch (e) {}
+new Worker(URL.createObjectURL(new Blob([src]))).onmessage = (e) => parent.postMessage({ probe: { ...e.data, up } }, '*');
+</script>`;
+const server = http.createServer((q, r) => {
+  const n = q.url.split('?')[0].slice(1) || 'index.html', probe = n == 'probe.html', f = path.join(ROOT, probe ? 'runner.html' : n);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream' });
+  r.end(probe ? fs.readFileSync(f, 'utf8') + ATTACK.replaceAll('PORT', server.address().port) : fs.readFileSync(f));
+}).listen(0, '127.0.0.1');
+await wait(100);
+const url = `http://localhost:${server.address().port}/`;
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-'));
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--no-sandbox', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const port = await new Promise((r) => { let t = ''; chrome.stderr.on('data', (d) => { t += d; const m = t.match(/DevTools listening on ws:\/\/[^:]+:(\d+)/); if (m) r(m[1]); }); });
+const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type == 'page');
+const ws = new WebSocket(tab.webSocketDebuggerUrl), calls = {}, errors = [];
+await new Promise((r) => (ws.onopen = r));
+let id = 0;
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) calls[m.id](m.result); else if (m.method == 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description); };
+const cmd = (method, params = {}) => new Promise((r) => { calls[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (expression) => { const r = await cmd('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description); return r.result.value; };
+const until = async (x) => { for (let i = 0; i < 150; i++) { if (await ev(x)) return; await wait(200); } throw Error("Waited too long for " + x + ": " + (await ev("document.body.innerText.slice(0, 1500)"))); };
+
+let bad = 0;
+const check = (name, ok, more = '') => { console.log(ok ? 'ok    ' : 'FAILED', name, more); bad += !ok; };
+await cmd('Runtime.enable');
+await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+await cmd('Page.navigate', { url });
+await until("!!document.querySelector('[data-practice]')");
+await ev("api('/api/practice', { on: true })");
+await ev('start()');
+await ev("$('prob').value = 'digits'; $('new').click()");
+await until("s && s.status == 'awaiting_answer'");
+for (let i = 0; i < 300; i++) {
+  const st = await ev('s.status');
+  if (/mate$|^error$/.test(st)) break;
+  if (!(await ev('busy'))) await ev(st == 'awaiting_answer' ? "document.querySelector('.opts button').click(); document.querySelector('[data-ans]').click()" : `document.querySelector('${st == 'awaiting_approval' ? '[data-ok="1"]' : '[data-r=clear]'}')?.click()`);
+  await wait(150);
+}
+const moves = await ev("s.moves.map((m) => m.piece + ' ' + m.exit).join(', ')");
+check('a practice game ends', /mate$/.test(await ev('s.status')), moves);
+await ev("api('/api/recap', { id: s.id, text: 'It guesses from sex and age.' }).then(show)");
+await ev("api('/api/teach', { id: s.id }).then(() => api('/api/teach', { id: s.id, question: 'Why?', move: 1 })).then(show)");
+check('the teacher gives a lesson and answers', await ev('!!s.lesson && s.asked.length == 1'), await ev("$('err').textContent"));
+check('programs run on the phone', /king [01]$/.test(moves), await ev('s.moves.at(-1).output'));
+check('the page has no wide content', await ev('document.documentElement.scrollWidth <= innerWidth'));
+await wait(1500); // the game is saved shortly after the last change
+await cmd('Page.navigate', { url });
+await until("!!document.querySelector('#cont')");
+await ev("document.querySelector('#cont').click()");
+await until('!!s?.result');
+check('the game is still there after a restart', true);
+const before = await ev("api('/api/setup').then((x) => x.games)"), after = await ev("api('/api/clean', { keep: '' }).then(() => api('/api/setup')).then((x) => x.games)");
+check('finished games can be deleted', before == 1 && after == 0, before + ' ' + after);
+const probe = await ev(`new Promise((ok) => { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts');
+  addEventListener('message', (e) => { if (e.data.probe) ok(e.data.probe); }); f.src = './probe.html'; document.body.append(f); setTimeout(() => ok(null), 9000); })`);
+check('the locked page is really tested', !!probe && Object.keys(probe).length == 6);
+check('nothing gets out of the locked page', !!probe && Object.values(probe).every((v) => v == 'refused'), JSON.stringify(probe));
+check('no page errors', !errors.length, errors.join('; '));
+ws.close(); chrome.kill(); server.close();
+await wait(300);
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,67 @@
+"""Play one practice game in the installed app, by tapping what is on the screen. Needs a running phone or emulator."""
+import re
+import subprocess
+import sys
+import time
+
+
+def adb(*a):
+    return subprocess.run(["adb", *a], capture_output=True, timeout=60).stdout
+
+
+def screen():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    return adb("shell", "cat", "/sdcard/ui.xml").decode("utf-8", "replace")
+
+
+def shot(name):
+    with open(name + ".png", "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p"))
+
+
+def find(ui, text):
+    for m in re.finditer(r"<node[^>]*>", ui):
+        t = re.search(r' text="([^"]*)"', m.group()), re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m.group())
+        if t[0] and t[1] and t[0].group(1).strip() == text:
+            x1, y1, x2, y2 = map(int, t[1].groups())
+            if x2 > x1 and y2 > y1:
+                return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def tap(*texts, seconds=60):
+    """Tap the first of these texts that shows up, and say which it was. Scrolls a little when it is not in view."""
+    end, turn = time.time() + seconds, 0
+    while time.time() < end:
+        ui = screen()
+        for t in texts:
+            p = find(ui, t)
+            if p:
+                if t not in ("You win!", "Stalemate"):
+                    adb("shell", "input", "tap", str(p[0]), str(p[1]))
+                print("tapped" if t not in ("You win!", "Stalemate") else "reached", t, flush=True)
+                return t
+        turn += 1
+        if turn % 3 == 0:
+            adb("shell", "input", "swipe", "500", "1500", "500", "900" if turn % 2 else "2000", "200")
+    shot("stuck")
+    print(adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace")[-3000:])
+    sys.exit("Not found on the screen: " + ", ".join(texts))
+
+
+adb("shell", "am", "start", "-W", "-n", "org.aichess.game/.MainActivity")
+tap("Try it without AI", seconds=120)
+time.sleep(2)
+shot("start")
+tap("Start game")
+tap("Simple rules I can read")
+shot("question")
+tap("Send answer")
+for _ in range(60):
+    if tap("You win!", "Stalemate", "Go for checkmate", "Run it", "Clear, go on", "Simple rules I can read", "Send answer") in ("You win!", "Stalemate"):
+        time.sleep(1)
+        shot("end")
+        log = adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace")
+        print(log[-1500:])
+        sys.exit("The page reported an error" if " ERROR " in log else 0)
+    time.sleep(1)
+sys.exit("The game did not end")

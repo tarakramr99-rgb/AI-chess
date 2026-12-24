@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+<script>
+/* The locked page for programs that White writes. It has no name of its own (sandboxed), so it can't see the
+   game's saved data or your key, and it has no internet (the rule above). A program that hangs is thrown away. */
+let kit, next, busy;
+const blob = (x, type) => URL.createObjectURL(new Blob([x], { type }));
+function fresh() {
+  const w = new Worker(kit.worker);
+  w.up = new Promise((ok, no) => { w.onmessage = (e) => (e.data.up ? ok() : no(Error(e.data.error))); w.onerror = (e) => no(Error(e.message || 'blocked')); });
+  w.up.catch(() => {});
+  w.postMessage({ boot: { ...kit.files, main: kit.main, asm: kit.asm } });
+  return w;
+}
+onmessage = async ({ data, source }) => {
+  if (source !== parent || self.origin !== 'null') return; // only as the locked page
+  if (data.kit) { kit = { files: data.kit.files, worker: blob(data.kit.worker, 'text/javascript'), main: blob(data.kit.main, 'text/javascript'), asm: blob(data.kit.asm, 'text/javascript') }; next = fresh(); return; }
+  const { id, limit } = data.run, before = busy; let done;
+  busy = new Promise((r) => (done = r)); await before;
+  const w = next, tell = (r) => { parent.postMessage({ ran: { files: {}, gone: [], ...r, id } }, '*'); w.terminate(); next = fresh(); done(); };
+  try { await w.up; } catch (e) { return tell({ code: 126, out: 'Python could not start: ' + e.message }); }
+  const t = setTimeout(() => tell({ code: 124, out: '[timed out]' }), limit * 1000);
+  w.onmessage = (e) => { clearTimeout(t); tell(e.data); };
+  w.onerror = (e) => { clearTimeout(t); tell({ code: 125, out: 'The program broke Python: ' + e.message }); };
+  w.postMessage({ run: data.run });
+};
+</script>
