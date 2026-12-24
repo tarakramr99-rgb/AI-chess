@@ -24,7 +24,11 @@ jobs:
       - name: The locked folder
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
-          sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor || true
+          # only where it is needed: on newer systems a second profile would break what works
+          bwrap --unshare-all --ro-bind / / true || {
+            sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor
+            bwrap --unshare-all --ro-bind / / true
+          }
       - name: Run the program again
         if: github.event_name == 'issues'
         run: python3 tools/board.py check "$GITHUB_EVENT_PATH" entry.json
