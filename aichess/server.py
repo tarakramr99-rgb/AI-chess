@@ -168,7 +168,7 @@ def act(path, b):
     if path == "/api/plan":
         try:
             if b.get("game"):  # the next goal starts from the files of that game
-                before = get(b["game"])
+                before = get(str(b["game"]))
                 if not before.own:
                     raise ValueError("That game is not on your own code.")
                 b = dict(b, source=before.ws, own_files=True)
@@ -189,7 +189,7 @@ def act(path, b):
         return learned(str(b.get("problem")))
     if path == "/api/project":
         try:
-            before = get(b["game"]) if b.get("game") else None
+            before = get(str(b["game"])) if b.get("game") else None
             if before and not (before.own and before.s["result"]):
                 raise ValueError("Finish the game on your own code first.")
             p = project.create(b, before)
@@ -315,6 +315,14 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "Your disk is full. Make some space, then try again." if getattr(e, "errno", 0) == 28 else "Something unexpected went wrong. Your game is saved, so try again. (%r)" % e})
 
     def do_GET(self):
+        try:
+            self.answer_get()
+        except ConnectionError:
+            pass
+        except Exception as e:  # for example a saved game that someone edited by hand
+            self.reply(500, {"error": "This could not be read. (%r)" % e})
+
+    def answer_get(self):
         path, _, q = self.path.partition("?")
         page = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                 "/icon.svg": ("icon.svg", "image/svg+xml"), "/app.js": ("app.js", "text/javascript"), "/fun.js": ("fun.js", "text/javascript"),

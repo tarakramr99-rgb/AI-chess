@@ -114,6 +114,7 @@ So it separates careless from careful players. One game each cannot rank the two
 - How to play shows a picture of the board for every step, Privacy shows what goes where, and the sound button is a speaker.
 - The game screen has a shorter answer card, panels with tabs that you can resize and fold, and three layouts that every player can choose from: Focus, Columns and All in view.
 - A new trailer.
+- Damaged or hand-edited files are put aside, and the game goes on. Found by sending thousands of strange requests, stopping the program at random and pressing every button at random.
 - CSV files are shown as a table instead of raw text.
 - A Back button and the browser's own Back work on every page, and half-written text is kept.
 - Every third training game plays without the engine's advice. Without that comparison nobody could say whether it helps.

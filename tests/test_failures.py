@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 TMP = tempfile.TemporaryDirectory()
 os.environ.setdefault("AICHESS_DATA", TMP.name)
 os.environ.setdefault("AICHESS_CONFIG", os.path.join(TMP.name, "settings.json"))
-from aichess import providers, server, settings  # noqa: E402
+from aichess import providers, server, settings, store  # noqa: E402
 from aichess.backend import BackendError, Live, Mock  # noqa: E402
 from aichess.game import IllegalMove  # noqa: E402
 
@@ -141,6 +141,24 @@ class Failures(unittest.TestCase):
         settings.set_connection("other", url="https://example.com/v1", key=KEY)
         s = server.act("/api/new", {"problem": "titanic", "player": KEY, "level": "beginner"})
         self.assertNotIn(KEY, json.dumps(s))
+
+    def test_damaged_files_are_put_aside(self):
+        p = store.path("odd.json")
+        for text in ("", "[1, 2]", "3", '{"a": ', "null"):
+            with open(p, "w") as f:
+                f.write(text)
+            self.assertIsNone(store.read(p, None))
+            self.assertFalse(os.path.exists(p))
+        old = settings.FILE
+        try:
+            settings.FILE = store.path("odd-settings.json")
+            for text in ("[1, 2]", '{"connections": 3, "roles": {"player": 1}, "sharing": []}'):
+                with open(settings.FILE, "w") as f:
+                    f.write(text)
+                self.assertEqual(settings.load(), {"connections": {}, "roles": {}, "sharing": {}})
+                self.assertTrue(settings.view())
+        finally:
+            settings.FILE = old
 
     def test_no_input_breaks_the_server(self):
         """Wrong, huge, empty and strange values for every action: always a clear message, never a crash."""

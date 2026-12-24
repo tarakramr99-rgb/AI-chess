@@ -31,7 +31,10 @@ def write(p, obj):
 def read(p, default):
     try:
         with open(p) as f:
-            return json.load(f)
+            x = json.load(f)
+        if not isinstance(x, dict):
+            raise ValueError("not one JSON object")
+        return x
     except FileNotFoundError:
         return default
     except ValueError:  # cut off, for example by a power cut: keep it under another name and go on

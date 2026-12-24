@@ -32,9 +32,9 @@ def load():
             s = json.load(f)
     except (FileNotFoundError, ValueError):
         s = {}
-    s.setdefault("connections", {})
-    s.setdefault("roles", {})
-    s.setdefault("sharing", {})
+    s = s if isinstance(s, dict) else {}
+    for k in ("connections", "roles", "sharing"):  # someone may have edited the file by hand
+        s[k] = {a: b for a, b in s[k].items() if isinstance(b, dict) or k == "sharing"} if isinstance(s.get(k), dict) else {}
     return s
 
 
