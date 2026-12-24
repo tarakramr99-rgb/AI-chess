@@ -90,7 +90,7 @@ const tour = async () => {
   for (const k of ['a', 'c', 'b']) { await ev(`document.querySelector('[data-look=${k}]').click(); $('looks').classList.add('aim')`); await wait(1300); }
   if (!PHONE) { await show('.split.v', 'Drag a border to make a panel bigger. The arrow folds it.'); await ev("(async () => { const x = document.querySelector('.split.v'), y = 400; let v = x.getBoundingClientRect().left; const go = (n, c) => { const e = new PointerEvent(n, { bubbles: true, clientX: c, clientY: y, pointerId: 1 }); x.dispatchEvent(e); }; x.setPointerCapture = () => {}; go('pointerdown', v); for (let i = 0; i < 24; i++) { v += i < 12 ? -12 : 12; go('pointermove', v); await new Promise((r) => setTimeout(r, 50)); } go('pointerup', v); x.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); })()"); }
   await show('#sound', 'Sound on or off.');
-  await show('#stopnow', 'Stuck? End or restart works at once, even if the AI hangs.', "$('stopnow').hidden = false");
+  await show('#stopnow', PHONE ? 'Stuck? Tap End to stop or restart at once, even if the AI hangs.' : 'Stuck? End or restart works at once, even if the AI hangs.', "$('stopnow').hidden = false");
   await show('#top nav [data-go=rules]', 'How to play: the rules with pictures.', "Layout.open('code'); Demo.stop(); rules()"); await ev("scrollTo({ top: 520, behavior: 'smooth' })"); await wait(900);
   await show('#top nav [data-go=privacy]', 'Privacy: what stays with you, and what goes to the AI service.', 'scrollTo(0, 0); privacy()');
   await show('#navsetup', 'Setup: your AI, your keys, your folder, and whether you share games.', "scrollTo(0, 0); $('navsetup').click()"); await wait(500);

@@ -118,6 +118,17 @@ mode = 'fine'; await ev("document.querySelector('#turn [data-go=setup]').click()
 await ev(`api('/api/setup/connection', { id: 'other', key: 'right-key-123456' })`);
 await ev('history.back()'); await until("s?.status == 'error'"); await ev("document.querySelector('[data-p=\"/api/retry\"]').click()");
 await until("s?.moves?.length > 0 && s.status != 'thinking'");
+const bar = [];
+for (const width of [340, 360, 393, 412]) {
+  await cmd('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: true }); await wait(150);
+  bar.push(await ev("!$('stopnow').hidden && $('navsetup').getBoundingClientRect().right <= document.documentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth && innerWidth <= " + width));
+}
+check('every button at the top fits next to End', bar.every(Boolean), bar.join());
+await cmd('Emulation.setTouchEmulationEnabled', { enabled: true });
+await ev("document.querySelector('[data-opt]').click()"); await wait(700);
+const sent = await ev("(() => { const r = document.querySelector('[data-ans]').getBoundingClientRect(); return [document.activeElement.tagName, r.top > 0 && r.bottom < innerHeight - 60].join() })()");
+check('choosing an answer shows Send and opens no keyboard', sent == 'BUTTON,true', sent);
+await cmd('Emulation.setTouchEmulationEnabled', { enabled: false });
 check('the same game goes on with the new key', calls_.at(-1) == 'Bearer right-key-123456', await ev("s.moves[0].piece + ' ' + s.status"));
 mode = 'hang'; await ev("window.old = s.id; $('note').value = 'x'; document.querySelector('[data-ans]').click()"); await wait(700);
 await ev("$('stopnow').click()"); await ev("document.querySelector('dialog button[value=\"/api/end\"]').click()"); await until("s?.status == 'ended'");

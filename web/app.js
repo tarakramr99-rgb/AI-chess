@@ -731,7 +731,7 @@ async function click(b) {
   if (d.tab) { Layout.tab(d.tab); if (d.tab.includes('code')) code(); return; }
   if (d.file) { fileName = d.file; return code(); }
   if (d.sel) { sel = +d.sel || null; if (sel == s.moves.length && !s.result) sel = null; return draw(); }
-  if (d.opt != null) { $('note').value = d.opt; document.querySelectorAll('.opts button').forEach((x) => x.classList.toggle('on', x == b)); return $('note').focus(); }
+  if (d.opt != null) { $('note').value = d.opt; document.querySelectorAll('.opts button').forEach((x) => x.classList.toggle('on', x == b)); const send = document.querySelector('[data-ans]'); if (!matchMedia('(pointer: coarse)').matches) return $('note').focus(); send.focus({ preventScroll: true }); return send.scrollIntoView({ block: 'center', behavior: 'smooth' }); } // on a phone the keyboard would cover the button
   if ('ans' in d) return val().trim() ? send('/api/answer', { answer: val() }) : fail('Choose an option or type an answer.');
   if ('conf' in d) return send('/api/confused', { comment: val() });
   if (d.ok != null) return send('/api/approve', { ok: !!d.ok, comment: val(), met: [...document.querySelectorAll('[data-met]:checked')].map((x) => +x.dataset.met) });

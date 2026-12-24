@@ -173,3 +173,5 @@ a.btn{display:inline-block;text-decoration:none}
 #stopnow{padding:4px 10px;font-size:13px;white-space:nowrap}#stopnow[hidden]{display:none}.ev{margin:8px 0;max-width:420px}
 .elos .ev{max-width:560px;width:100%}
 #caption.float{position:fixed;left:50%;translate:-50% 0;bottom:78px;z-index:14;width:max-content;max-width:min(720px,92vw);box-shadow:0 6px 24px #000a;margin:0}
+@media(max-width:760px){#stopnow .wide{display:none}#top nav button{padding:6px 7px}}
+@media(max-width:400px){#top:has(#stopnow:not([hidden])) .logo{display:none}#top nav button{padding:6px 5px}} /* the arrow leads back, so the small knight makes room */

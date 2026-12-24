@@ -138,5 +138,6 @@ So it separates careless from careful players. One game each cannot rank the two
 - Create has its own demo: a real game that Claude Haiku played in every role, from the rules to the finished changes.
 - Setup has a menu with all models of a service, a folder for finished programs, and a clear **Opt in** and **Opt out**. The collector is online.
 - On the phone, an answer that came in after a game was ended by force could show an error. A test now ends a game while the AI hangs, on both versions.
+- On phones, choosing an answer opened the keyboard, which covered "Send answer", and "End" pushed "Setup" off the screen. The Android test found both.
 - Past games can be opened and reviewed.
 - About 8,000 strange requests against the new parts found one weak spot (a model role of the wrong kind), now fixed. Folders that hold keys, such as `.ssh`, can no longer be chosen as a project.
