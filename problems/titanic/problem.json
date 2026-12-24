@@ -48,5 +48,6 @@
       "1 if r[\"Sex\"] == \"female\" else 0",
       "0"
     ]
-  }
+  },
+  "task": [["Job", "Predict which passengers survived the Titanic."], ["It gets", "train.csv: 713 passengers, and whether each survived", "test.csv: 178 passengers, without the answer"], ["It writes", "one program, solution.py", "its answers in predictions.csv: PassengerId, Survived (0 or 1)"], ["The king is found when", "at least 74% of the hidden answers are right", "the program finishes within 60 seconds"], ["Rules", "only Python 3.9, without extra packages", "every part is explained for a beginner"]]
 }

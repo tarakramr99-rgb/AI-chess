@@ -13,7 +13,7 @@ import tempfile
 import urllib.parse
 import uuid
 
-from . import prompts, rules, safe, sandbox, store
+from . import prompts, rules, safe, sandbox, settings, store
 from .config import DATA
 
 MOST_FILES, MOST_BYTES, BIGGEST = 3000, 20_000_000, 1_000_000
@@ -88,6 +88,8 @@ def _source(source, t):
         raise ValueError("That folder does not exist: " + source)
     if src in ("/", os.path.realpath(os.path.expanduser("~"))) or os.path.realpath(DATA).startswith(src + os.sep):
         raise ValueError("Choose one project folder, not a folder that holds everything.")
+    if safe.private(src):
+        raise ValueError("That is a system folder or a hidden folder, which may hold keys. Choose an ordinary project folder.")
     return src, os.path.basename(src)
 
 
@@ -249,7 +251,7 @@ def create(b, game=None):
                               goal, "In the final run the user personally confirms each of these points:\n%s\n" % "\n".join("- " + x for x in points) if points else "",
                               "The final run executes these commands, and all must exit with 0:\n%s\n" % "\n".join("- " + c for c in checks) if checks else "", "These existing files are protected and cannot be changed (new files are allowed): %s\n" % ", ".join(protected) if protected else "", "Before the game the commands gave:\n" + before[-3000:] if checks else "") + (
                               "\nThe real project also has these files, which are not in this copy. Never create or need them: %s\n" % ", ".join(left[:40]) if left else ""),
-             "goal": goal, "checks": checks, "points": points, "rules": custom, "notes": text("notes", 3000), "protected": protected, "tools": tools, "left_out": left[:200], "before": before[-4000:],
+             "goal": goal, "checks": checks, "points": points, "rules": custom, "notes": text("notes", 3000), "protected": protected, "tools": tools, "private": bool(b.get("private")) or not settings.load()["sharing"].get("on"), "left_out": left[:200], "before": before[-4000:],
              "already_passes": ok and bool(checks), "files": len(safe.names(pub)), "reference_lines": []}
         store.write(os.path.join(made, "problem.json"), p)
         os.rename(made, folder(pid))

@@ -53,7 +53,7 @@ def practice(pid):
 
 class Mock:
     """Scripted replies with random mistakes. Tests the rules; it learns nothing."""
-    name = "mock"
+    name, scripted = "mock", True
 
     def __init__(self, seed=0, skill=0.7):
         self.r = random.Random(seed)

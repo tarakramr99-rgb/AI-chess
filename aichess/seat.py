@@ -2,6 +2,8 @@
 import json
 import threading
 
+from .game import Ended
+
 S, B = {"type": "string"}, {"type": "boolean"}
 
 
@@ -78,6 +80,8 @@ def run(g):
                       g.brief(), RECAP)
             g.recap(r["recap"])
             g.join()
+    except Ended:
+        pass
     except Exception as e:
         with g.lock:
             if g.s["result"]:

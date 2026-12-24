@@ -12,6 +12,8 @@
 | Your project gets damaged | The game works on a copy and gives you a patch to check. |
 | A shared game carries something bad | Its form is checked, a person reads it, and it never goes straight into prompts or the leaderboard. |
 | You paste a key into an answer or a goal | Keys of well-known services are removed before anything is saved or sent. |
+| You pick a folder with keys by mistake | Hidden folders in your home folder, such as `.ssh`, and system folders are refused, as a project and as the place for finished programs. |
+| Someone cheats on the public board with a harmful program | GitHub runs it in a locked folder on a throw-away computer without any rights. A second job, which may write, never runs it and checks every field again. |
 | On the phone: a program reads your key | Programs run in a separate page without internet that cannot reach the app's data. |
 
 ## Please do

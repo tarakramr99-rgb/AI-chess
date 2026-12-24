@@ -24,14 +24,16 @@ let up = "refused"; try { parent.document.title; up = "OPEN"; } catch (e) {}
 new Worker(URL.createObjectURL(new Blob([src]))).onmessage = (e) => parent.postMessage({ probe: { ...e.data, up } }, '*');
 </script>`;
 // a stand-in for an AI service: first it refuses the key, then it answers with anything that fits the form
-let mode = 'refuse', calls_ = [];
+let mode = 'refuse', calls_ = [], hung = [];
 const fill = (s) => s.enum ? s.enum[0] : s.type == 'object' ? Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, fill(v)])) : s.type == 'array' ? [fill(s.items)] : s.type == 'string' ? 'Text' : s.type == 'boolean' ? true : 1;
 const service = async (q, r) => {
   const head = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization', 'Content-Type': 'application/json' };
   if (q.method == 'OPTIONS') { r.writeHead(204, head); return r.end(); }
   let t = ''; for await (const x of q) t += x;
+  if (q.method == 'GET') { r.writeHead(200, head); return r.end(JSON.stringify({ data: [{ id: 'small-model' }, { id: 'big-model' }, { id: 'text-embedding-1' }] })); }
   calls_.push(q.headers.authorization); const f = JSON.parse(t).response_format;
   if (mode == 'refuse') { r.writeHead(401, head); return r.end('{"error": {"message": "Incorrect key"}}'); }
+  if (mode == 'hang') { r.writeHead(200, head); return hung.push(r); }
   if (mode == 'broken') return q.socket.destroy();
   r.writeHead(200, head); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(fill(f.json_schema.schema)) } }], usage: { prompt_tokens: 9, completion_tokens: 9 } }));
 };
@@ -103,6 +105,7 @@ check('nothing gets out of the locked page', !!probe && Object.values(probe).eve
 await ev("api('/api/practice', { on: false })");
 await ev(`api('/api/setup/connection', { id: 'other', url: '${url}v1', key: ' "wrong-key-123456" ' })`);
 await ev("api('/api/setup').then((x) => api('/api/setup/roles', { roles: Object.fromEntries(Object.keys(x.roles).map((k) => [k, { connection: 'other', model: 'm' }])) }))");
+check('the menu shows the models of the service', (await ev("api('/api/setup/models', { id: 'other' }).then((x) => x.models.join())")) == 'small-model,big-model');
 await ev('start()');
 await ev("$('new').click()");
 check('a notice comes before the first real game', await ev("!!document.querySelector('dialog[open]')") && !calls_.length);
@@ -116,6 +119,11 @@ await ev(`api('/api/setup/connection', { id: 'other', key: 'right-key-123456' })
 await ev('history.back()'); await until("s?.status == 'error'"); await ev("document.querySelector('[data-p=\"/api/retry\"]').click()");
 await until("s?.moves?.length > 0 && s.status != 'thinking'");
 check('the same game goes on with the new key', calls_.at(-1) == 'Bearer right-key-123456', await ev("s.moves[0].piece + ' ' + s.status"));
+mode = 'hang'; await ev("window.old = s.id; $('note').value = 'x'; document.querySelector('[data-ans]').click()"); await wait(700);
+await ev("$('stopnow').click()"); await ev("document.querySelector('dialog button[value=\"/api/end\"]').click()"); await until("s?.status == 'ended'");
+check('a game can be ended while the AI hangs', await ev('s.id == old && !busy'));
+mode = 'fine'; await ev("document.querySelector('[data-restart]').click()"); await until("s?.id != old && s?.moves?.length > 0 && s.status != 'thinking'"); hung.forEach((x) => x.end('{}')); await wait(800);
+check('and started again, and the old answer changes nothing', await ev("api('/api/state?id=' + old).then((x) => x.status == 'ended' && s.id != old && !$('err').textContent)"), await ev("$('err').textContent"));
 check('the page never gets a key back', !/(wrong|right)-key/.test(await ev("Promise.all([api('/api/setup'), api('/api/home')]).then((x) => JSON.stringify([x, s]))")));
 check('no page errors', !errors.length, errors.join('; '));
 ws.close(); chrome.kill(); server.close();

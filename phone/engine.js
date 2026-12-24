@@ -19,7 +19,7 @@ const save = () => (saving = saving.then(() => new Promise((ok) => FS.syncfs(fal
 async function http(n) {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 180000);
   try {
-    const r = await fetch(n.url, { method: 'POST', headers: n.headers, body: n.body, signal: stop.signal, redirect: 'error', referrerPolicy: 'no-referrer', credentials: 'omit' });
+    const r = await fetch(n.url, { method: n.body == null ? 'GET' : 'POST', headers: n.headers, body: n.body ?? undefined, signal: stop.signal, redirect: 'error', referrerPolicy: 'no-referrer', credentials: 'omit' });
     return { status: r.status, text: await r.text() };
   } catch (e) { return { error: stop.signal.aborted ? 'it took longer than 3 minutes' : 'no connection, or the service does not accept calls from an app' }; } finally { clearTimeout(t); }
 }

@@ -8,9 +8,9 @@ You don't need to know how to code. Play on a computer or phone, with the AI you
 
 ![A failed final run, two repairs, and then the king is found](docs/demo.gif)
 
-| Trailer (1 minute, with sound) | How to install and play (5 minutes) | On Android (2.5 minutes) |
-|---|---|---|
-| [![Trailer](docs/promo.jpg)](docs/promo.mp4) | [![How to play](docs/howto.jpg)](docs/howto.mp4) | [<img src="docs/phone.jpg" height="170" alt="On Android">](docs/phone.mp4) |
+| Trailer (1 minute, with sound) | How to install and play (5 minutes) | Create your own (3 minutes) | On Android (3 minutes) |
+|---|---|---|---|
+| [![Trailer](docs/promo.jpg)](docs/promo.mp4) | [![How to play](docs/howto.jpg)](docs/howto.mp4) | [![Create your own](docs/create.jpg)](docs/create.mp4) | [<img src="docs/phone.jpg" height="170" alt="On Android">](docs/phone.mp4) |
 
 ## The pieces
 
@@ -83,14 +83,16 @@ python3 play.py --mock
 
 | Play | Watch | Create |
 |---|---|---|
-| Safe standard rules. Choose a problem and start. | See the recorded demos, or let a computer take your seat. | Bring your own code, decide what each piece may do, and choose the models. |
+| Safe standard rules. Choose a problem and start. | See the recorded demos, or let a computer take your seat. | Bring your own code, decide what each piece may do, and choose the models. The demo *Create your own* shows a whole real game, played by Claude Haiku. |
+
+Want to try Create with something small? Use the folder [examples/shopping-list](examples/shopping-list): a tiny program with one mistake.
 
 ## What you can do
 
 - **Three problems:** Titanic survivors, house prices, handwritten digits.
 - **Your own project:** say what you want to build or fix, from nothing, a folder or a Git link. An AI prepares the goal, a checklist and fitting rules, and you change what you like. You confirm the points at the end, download the changes, and can set the next goal from there. One benchmark game between computers can show first whether the goal is within reach. The original is never changed.
 - **Join in:** let a computer play, and take over at any move.
-- **Mix models:** a strong model can lead and small ones can do the work. Choose a model for every role.
+- **Mix models:** a strong model can lead and small ones can do the work. Choose one for every role from the list your service offers.
 - **Readable instructions:** every piece has its own short text, like a CLAUDE.md. [Read them](aichess/prompts/) or change them in the game.
 - **Advanced rules:** switch pieces off, let pawns look but never touch, block commands, protect files, or add checks for the king.
 - **A teacher:** after the game it explains why each move was good or not, shows the better line, and answers your questions.
@@ -98,7 +100,10 @@ python3 play.py --mock
 - **Training:** let computers play many games with random models, with a limit on games, minutes and dollars. A page shows whether the engine's advice helps and which model does well in which role.
 - **Model health:** see tokens, calls, time and how full the AI's memory is, and get tips for using AI economically.
 - **Go back:** rewind to any move and try another line.
-- **Elo:** one scale for people and models, based on how well you steer and understand. Games with your own rules, models or code are unrated.
+- **Never stuck:** *End or restart* works at once, even if the AI hangs. A White that goes round in circles is stopped.
+- **Past games:** open any finished game, yours or a computer's, and go through it move by move.
+- **Your folder:** choose where finished programs are saved. Each game gets its own new folder.
+- **Elo:** one scale for people and models, based on how well you steer and understand. Catching a mistake adds points; a failed final run, going back or a hint costs some. [What counts](RULES.md#elo-one-scale-for-people-and-models). Games with your own rules, models or code are unrated.
 - **Arrange the screen:** choose Focus, Columns or All in view with the three small pictures at the top of a game. On a computer you can also resize and fold the panels.
 
 ## Android version
@@ -119,21 +124,33 @@ No lock is perfect, so don't play on a computer with secrets you can't risk. Det
 |---|---|
 | your API keys (each one goes only to its own service) | **everything you type in a real game, and the code the pieces work with:** to the AI service you choose |
 | your saved games, name and Elo | your voice, if you press Dictate: often to the maker of your browser |
-| your original project, which is never changed | games you decide to share |
+| your original project, which is never changed | finished games, only if you opt in to sharing or put one on the public board |
 
 **We can't control what an AI service does with your text and code.** It may keep them, and some plans use them for training. So don't type passwords or personal details, and don't load code you may not pass on. To keep everything at home, use a model on your own computer. Practice mode and the demos send nothing.
 
 The full list, and what you are responsible for: **[PRIVACY.md](PRIVACY.md)**
 
+## The public leaderboard
+
+After a win, press **Put it on the public board**. GitHub opens with everything filled in, and you press Create. GitHub runs your program again in a locked folder and works out your Elo itself. You need a free GitHub account, and its name is shown.
+
+- It costs nothing: there is no server behind it, only GitHub.
+- Every problem has an Elo too, so winning an easy one again and again soon gives nothing.
+- It proves that the program works and who sent it. It can't prove how the game was played, so please play fair.
+
+[See the board](https://github.com/tarakramr99-rgb/AI-chess/tree/leaderboard) (it appears with the first game)
+
 ## Share a game
 
 Your games help to make explanations clearer. Nothing is sent unless you say yes.
 
+**Automatically:** choose **Opt in** in Setup, step 4. Finished games then go to the project's own database. That includes the code White read or changed in your own projects; you are warned before each one and can keep it private. **Opt out** at any time, and delete what you sent.
+
+**By hand:**
+
 1. When a game ends, click **Download this game to share**.
 2. Check the file. Your name is replaced by a random code, but **everything you typed is in it**.
 3. [Open a "Share a game" issue](https://github.com/tarakramr99-rgb/AI-chess/issues/new?template=share-a-game.md) and drag the file in. Anyone who can see this page can see it.
-
-Automatic sharing is built, but not switched on yet.
 
 ## Make it your own
 

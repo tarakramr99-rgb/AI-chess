@@ -56,5 +56,6 @@
       "min(average, key=lambda d: difference(average[d], pixels(r)))",
       "\"1\""
     ]
-  }
+  },
+  "task": [["Job", "Recognise handwritten digits. Each row is one tiny picture of 8 by 8 squares."], ["It gets", "train.csv: 1,000 pictures, with the right digit", "test.csv: 300 pictures, without the digit", "each square is a number from 0 (empty) to 16 (full of ink)"], ["It writes", "one program, solution.py", "its answers in predictions.csv: Id, Digit (0 to 9)"], ["The king is found when", "at least 90% of the 300 pictures are right", "the program finishes within 60 seconds"], ["Rules", "only Python 3.9, without extra packages", "every part is explained for a beginner"]]
 }

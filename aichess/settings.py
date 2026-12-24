@@ -6,7 +6,7 @@ import threading
 import urllib.parse
 
 from . import safe
-from .config import MODELS
+from .config import DATA, MODELS
 
 FILE = os.path.expanduser(os.environ.get("AICHESS_CONFIG", "~/.config/ai-chess/settings.json"))
 LOCK = threading.RLock()
@@ -63,7 +63,9 @@ def roles():
     mine, out = load()["roles"], {}
     for r in ROLES:
         m = mine.get(r) or {}
-        out[r] = {"connection": m.get("connection", HOME_CONNECTION), "model": m.get("model") or MODELS[r]}
+        c, name = m.get("connection"), m.get("model")
+        known = isinstance(c, str) and c in CONNECTIONS and isinstance(name, str) and name  # someone may have edited the file by hand
+        out[r] = {"connection": c, "model": name} if known else {"connection": HOME_CONNECTION, "model": MODELS[r]}
     return out
 
 
@@ -127,7 +129,7 @@ def set_roles(new):
     with LOCK:
         s = load()
         for r, v in new.items():
-            if r not in ROLES or not isinstance(v, dict) or v.get("connection") not in CONNECTIONS:
+            if r not in ROLES or not isinstance(v, dict) or not isinstance(v.get("connection"), str) or v["connection"] not in CONNECTIONS:
                 raise ValueError("Unknown role or connection.")
             model = str(v.get("model", "")).strip()
             if "(key removed)" in model:
@@ -135,6 +137,28 @@ def set_roles(new):
             if not model or len(model) > 120 or model.startswith("-") or not model.isprintable():
                 raise ValueError("Enter a model name for: " + ROLES[r])
             s["roles"][r] = {"connection": v["connection"], "model": model}
+        save(s)
+
+
+def output():
+    """The folder where finished programs are saved, or an empty text."""
+    v = load().get("output")
+    return v if isinstance(v, str) else ""
+
+
+def set_output(folder):
+    p = os.path.realpath(os.path.expanduser(folder.strip())) if folder.strip() else ""
+    if p and not os.path.isdir(p):
+        raise ValueError("That folder does not exist. Create it first: " + p)
+    if p and (p + os.sep).startswith((os.path.realpath(DATA) + os.sep, os.path.realpath(os.path.dirname(FILE)) + os.sep)):
+        raise ValueError("Choose a folder outside the game's own folders.")
+    if p and safe.private(p):
+        raise ValueError("That is a system folder or a hidden folder of your computer. Choose an ordinary one.")
+    if p and not os.access(p, os.W_OK | os.X_OK):
+        raise ValueError("AI-chess may not write in that folder: " + p)
+    with LOCK:
+        s = load()
+        s["output"] = p
         save(s)
 
 

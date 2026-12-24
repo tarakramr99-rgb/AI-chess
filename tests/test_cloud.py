@@ -47,7 +47,7 @@ class Cloud(unittest.TestCase):
 
     def offer(self, url):
         with mock.patch.object(cloud, "collector", lambda: {"url": url, "contact": ""}), \
-                mock.patch.object(share, "bundle", lambda ids: {"format": 1, "games": [dict(G)]}):
+                mock.patch.object(share, "bundle", lambda ids, own=False: {"format": 1, "games": [dict(G)]}):
             cloud.offer(G["id"])
             for _ in range(50):
                 time.sleep(.05)

@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import urllib.parse
@@ -28,7 +29,7 @@ def problems():
         p = os.path.join(d, n, "problem.json")
         if os.path.isfile(p):
             j = store.read(p, None)
-            out.append({k: j[k] for k in ("id", "title", "elo", "goal", "statement")})
+            out.append(dict({k: j[k] for k in ("id", "title", "elo", "goal", "statement")}, task=j.get("task")))
     out.sort(key=lambda p: p["elo"])
     return out + [dict({k: p[k] for k in ("id", "title", "elo", "goal", "checks", "protected", "before", "left_out", "files", "already_passes")}, own=True,
                        points=p.get("points", []), statement=p["goal"]) for p in project.listed()]
@@ -58,7 +59,7 @@ def get(gid):
             if r and (s["recap"] or s["judge"] != "human") and not r.get("review") and not r.get("review_error"):
                 r["review_error"] = "The app was closed during the review."
             computer = s["judge"] != "human"
-            s["stopped"] = computer and not s["result"]
+            s["stopped"] = computer and not s["result"] and s["status"] != "ended"
             GAMES[gid] = Game(s, restore(s), sync=computer)
         return GAMES[gid]
 
@@ -92,7 +93,7 @@ def setup():
         sandbox.problem.cache_clear()
     s = settings.view()
     s.update(system={"darwin": "mac", "linux": "linux"}.get(sys.platform, sys.platform), practice=BACKEND.name != "live",
-             locked=sandbox.problem(), claude=bool(shutil.which("claude")), codex=providers.codex_ready(), sharing=cloud.view(), seats=SEATS)
+             locked=sandbox.problem(), claude=bool(shutil.which("claude")), codex=providers.codex_ready(), sharing=cloud.view(), seats=SEATS, output=settings.output(), data=store.DATA)
     have = {c["id"]: s["claude"] if c["kind"] == "claude-code" else s["codex"] if c["kind"] == "codex" else bool(c["url"]) and (c["has_key"] or not c["needs_key"])
             for c in s["connections"]}
     for c in s["connections"]:
@@ -105,6 +106,35 @@ def home():
     return {
             "problems": problems(), "backend": BACKEND.name,
             "seats": SEATS + [x for x in [settings.label(settings.roles()["judge"])] if x not in SEATS], "board": store.leaderboard(), "provisional": PROVISIONAL, "app": APP, "custom_rules": rules.load() != rules.DEFAULT, "setup": setup()}
+
+
+def pick_folder():
+    """Let the player point at a folder in the Mac's own window. None = cancelled."""
+    if sys.platform != "darwin":
+        raise ValueError("Type the folder instead.")
+    try:
+        p = subprocess.run(["/usr/bin/osascript", "-e", "activate", "-e", 'POSIX path of (choose folder with prompt "Where should AI-chess save finished programs?")'],
+                           capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    return p.stdout.strip() or None
+
+
+def past(most=200):
+    """The newest saved games, for the list on the page."""
+    d, out = os.path.join(store.DATA, "games"), []
+    names = {p["id"]: p["title"] for p in problems()}
+    for gid in sorted(os.listdir(d), reverse=True)[:most] if os.path.isdir(d) else []:
+        s = store.read(os.path.join(d, gid, "state.json"), None)
+        try:
+            if not s or s["backend"] != BACKEND.name:
+                continue
+            r = s.get("result") or {}
+            out.append({"id": s["id"], "title": names.get(s["problem"], s["problem"]), "player": s["player"], "human": s["judge"] == "human", "training": bool(s.get("training")),
+                        "outcome": r.get("outcome"), "ended": s["status"] == "ended", "clarity": r.get("clarity"), "elo": r.get("elo_after"), "moves": len(s["moves"])})
+        except (KeyError, TypeError, AttributeError):
+            continue  # one damaged game must not hide the others
+    return {"games": out}
 
 
 def change_setup(path, b):
@@ -122,6 +152,16 @@ def change_setup(path, b):
         left = cloud.delete_all()
         if left:
             raise ValueError("%d games could not be deleted. Try again later." % left)
+    elif path == "/api/setup/models":
+        try:
+            return {"models": providers.models(settings.connection(str(b.get("id"))))}
+        except providers.ProviderError as e:
+            raise ValueError(str(e))
+    elif path == "/api/setup/output":
+        if b.get("pick"):
+            b["folder"] = pick_folder()
+        if b.get("folder") is not None:
+            settings.set_output(str(b["folder"]))
     elif path == "/api/setup/test":
         try:
             providers.ask(settings.connection(str(b.get("id"))), str(b.get("model", "")), "You test a connection.", "Set ok to true.",
@@ -198,6 +238,22 @@ def act(path, b):
         return {k: p[k] for k in ("id", "title", "before", "left_out", "files", "already_passes")}
     if path.startswith("/api/setup/"):
         return change_setup(path, b)
+    if path in ("/api/end", "/api/restart"):  # the way out of any stuck game
+        g = get(str(b.get("id")))
+        if path == "/api/end" or not g.s["result"] and g.s["status"] != "ended":
+            g = GAMES[g.s["id"]] = g.end()
+        if path == "/api/end":
+            return g.view()
+        old = g.s
+        if old["problem"] not in [p["id"] for p in problems()]:
+            raise IllegalMove("This problem no longer exists.")
+        human, custom = old["judge"] == "human", None if g.custom == rules.DEFAULT else g.custom
+        who = {} if human else {"judge": "computer", "sync": True}
+        g = Game.new(fresh() if human else restore(old), player=old["player"], problem=old["problem"], custom=custom, **who)
+        g.s["style"] = old["style"]
+        GAMES[g.s["id"]] = g
+        begin(g)
+        return g.view()
     if path == "/api/new":
         name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
         model = b.get("model")
@@ -233,8 +289,8 @@ def act(path, b):
     elif path == "/api/recap":
         g.recap(str(b.get("text", ""))[:3000])
     elif path == "/api/stop":
-        if g.s["judge"] == "human":
-            raise IllegalMove("Only computer games can be stopped.")
+        if g.s["judge"] == "human" or g.s["status"] == "ended":
+            raise IllegalMove("Only running computer games can be stopped.")
         g.s["stopped"] = True
         g.log("game", "stopped by the viewer")
         g.save()
@@ -252,7 +308,7 @@ def act(path, b):
         g.hint()
     elif path == "/api/retry":
         with g.lock:
-            if g.s["status"] != "error" and not g.s["stopped"]:
+            if g.s["status"] != "error" and not g.s["stopped"] or g.s["status"] == "ended":
                 raise IllegalMove("Nothing to retry.")
             if g.s["status"] == "error" and g.s["judge"] == "human":
                 g.s["status"] = "thinking"
@@ -268,7 +324,7 @@ def act(path, b):
             computer = g.s["judge"] != "human"
             if g.s["status"] == "thinking" and not g.s["stopped"]:
                 raise IllegalMove("Wait until White has moved.")
-            if computer and not g.s["stopped"] and not g.s["result"]:
+            if computer and not g.s["stopped"] and not g.s["result"] and g.s["status"] != "ended":
                 raise IllegalMove("Stop the game first.")
             name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
             g = g.rewind(int(b.get("move") or 0), takeover=name if computer else None, why=str(b.get("why", "")))
@@ -346,6 +402,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": str(e)})
         if path == "/api/engine":
             return self.handle_safely(lambda: learned(urllib.parse.parse_qs(q).get("problem", [""])[0]))
+        if path == "/api/games":
+            return self.handle_safely(past)
+        if path == "/api/card":
+            import share
+            return self.handle_safely(lambda: share.card(get(q.replace("id=", "")).s["id"]))
         if path == "/api/rules":
             return self.handle_safely(lambda: rules.view())
         if path == "/api/patch" and self.local():

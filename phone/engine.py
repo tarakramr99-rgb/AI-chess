@@ -43,7 +43,7 @@ def send(url, data, headers):
     headers = {k: v for k, v in headers.items() if k != "User-Agent"}
     if "x-api-key" in headers:
         headers["anthropic-dangerous-direct-browser-access"] = "true"  # Anthropic's switch for calls from a page with the user's own key
-    r = need({"do": "http", "url": url, "headers": headers, "body": data.decode()})
+    r = need({"do": "http", "url": url, "headers": headers, "body": data.decode() if data else None})
     if r.get("error"):
         raise OSError(r["error"])
     return r["status"], r["text"].encode()
@@ -244,6 +244,11 @@ def route(path, b):
         return dict(server.setup(), phone=True, games=len(games()))
     if path == "/api/engine":
         return {"report": book.report(v.get("problem", ""), server.BACKEND.name), "run": None, "practice": server.BACKEND.name == "mock", "pool": [], "most": 1}
+    if path == "/api/games":
+        return server.past()
+    if path == "/api/card":
+        import share
+        return share.card(server.get(v.get("id")).s["id"])
     if path == "/api/rules":
         return rules.view()
     if path == "/api/files":

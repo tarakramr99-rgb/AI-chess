@@ -44,5 +44,6 @@
       "[:5]",
       "[:1200]"
     ]
-  }
+  },
+  "task": [["Job", "Predict house prices in California in 1990. Each row is one small area, not one house."], ["It gets", "train.csv: 1,200 areas, with the price", "test.csv: 300 areas, without the price", "for each area: where it is, age of the homes, rooms, people per home and income"], ["It writes", "one program, solution.py", "its answers in predictions.csv: Id, Price"], ["The king is found when", "a prediction is at most $50,000 off on average", "the program finishes within 60 seconds"], ["Rules", "only Python 3.9, without extra packages", "every part is explained for a beginner"]]
 }

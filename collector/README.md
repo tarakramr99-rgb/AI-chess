@@ -1,6 +1,6 @@
 # The collector
 
-A small Cloudflare Worker with a D1 database. It receives games from players who said yes to sharing. **It is not online yet.** Until its address is in `collector.json`, the game doesn't offer automatic sharing.
+A small Cloudflare Worker with a D1 database. It receives games from players who said yes to sharing. It is online since 2026-12-24, and its address is in `collector.json`. A copy of the game with an empty address there doesn't offer automatic sharing.
 
 Why Cloudflare: the free plan allows 100,000 requests a day and 500 MB per database, and free projects are not paused when nobody plays for a week, as Supabase's are. ([Worker limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Supabase pricing](https://supabase.com/pricing), checked 2026-12-24)
 
@@ -21,6 +21,8 @@ You need a free Cloudflare account and Node.js. Run these in this folder; `npx` 
 6. `npx wrangler secret put OWNER_TOKEN`, then paste that password
 7. Put the address from step 4 into `url` in `../collector.json` and commit it
 
-Read new games with `AICHESS_OWNER_TOKEN=... python3 share.py pull`.
+Read new games: `AICHESS_OWNER_TOKEN=$(cat ~/.config/ai-chess/owner-token) python3 share.py pull` (the file is where step 5 can keep the password on the owner's own computer).
+
+Games on people's own projects arrive too, if they opted in. They stay in `inbox/`: `share.py import` never puts them into the public `community/` folder.
 
 Test without deploying: `node --no-warnings collector/test.mjs`

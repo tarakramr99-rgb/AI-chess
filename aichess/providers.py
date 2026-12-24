@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 
 from . import safe
+from .config import SEATS
 
 TIMEOUT = 180
 LONGEST = 300_000  # characters in one reply, far more than any move needs
@@ -132,7 +133,7 @@ def why_not(name, code):
 
 def post(url, body, headers, name):
     try:
-        code, raw = send(url, json.dumps(body).encode(), dict(headers, **{"Content-Type": "application/json", "User-Agent": "ai-chess"}))
+        code, raw = send(url, None if body is None else json.dumps(body).encode(), dict(headers, **{"Content-Type": "application/json", "User-Agent": "ai-chess"}))
     except (OSError, http.client.HTTPException) as e:
         why = getattr(e, "reason", e)
         if isinstance(why, TimeoutError) or "timed out" in str(why) or "longer than 3 minutes" in str(why):
@@ -294,6 +295,24 @@ def openai(c, model, system, prompt, schema):
 
 
 CALL = {"claude-code": claude_code, "codex": codex, "anthropic": anthropic, "openai": openai}
+
+
+NOT_CHAT = re.compile(r"embed|whisper|tts|dall|image|audio|realtime|moderation|transcri|sora|veo|imagen|rerank|guard", re.I)
+
+
+def models(c):
+    """The models a connection offers, newest first where the service says so."""
+    if c["kind"] == "claude-code" or c["kind"] == "anthropic" and not c["key"]:
+        return list(SEATS)
+    if c["kind"] == "codex":
+        return ["default"]
+    if not c["url"] or not c["key"] and not c.get("nokey"):
+        return []
+    head = {"x-api-key": c["key"], "anthropic-version": "2023-06-01"} if c["kind"] == "anthropic" else {"Authorization": "Bearer " + (c["key"] or "none")}
+    r = post(c["url"] + ("/models?limit=200" if c["kind"] == "anthropic" else "/models"), None, head, c["name"])
+    found = [str(m.get("id", "")) for m in r.get("data") or [] if isinstance(m, dict)] if isinstance(r.get("data"), list) else []
+    found = [re.sub("^models/", "", m) for m in found if m and len(m) <= 120 and m.isprintable() and not m.startswith("-") and not NOT_CHAT.search(m)]
+    return list(dict.fromkeys(found))[:1000]
 
 
 def ask(c, model, system, prompt, schema):

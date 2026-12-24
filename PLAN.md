@@ -5,7 +5,7 @@
 Start: see [README.md](README.md). Rules: [RULES.md](RULES.md). Tests: `python3 -m unittest discover tests`.
 
 ## Built
-Three problems, games on your own code with your own goal, any AI for any role, computer players, your own rules, demo games, a phone version, and downloads for Mac, Linux, Windows and Android. How it fits together: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md). What changed when: [HISTORY.md](HISTORY.md).
+Three problems, games on your own code with your own goal, any AI for any role, computer players, your own rules, demo games, a public leaderboard, opt-in sharing, a phone version, and downloads for Mac, Linux, Windows and Android. How it fits together: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md). What changed when: [HISTORY.md](HISTORY.md).
 
 ## Next phases
 **1. Your first games.** Play 3 or more, then fix what confuses you. Done when you can explain a finished line in your own words.
@@ -35,13 +35,13 @@ Limit: commits show results, not every step or mistake, so these lines are partl
 - Each mode gets its own Elo, as speed is a different skill.
 
 **8. Reach more people**
-- Deploy the collector ([steps](collector/README.md)).
+- A stronger public board: secret test data and replayed games would prove more, but need a server that costs money. Do it when enough people play.
 - Signed apps, so that Mac and Windows don't warn. Both need a paid account.
 - A cloud version that runs any project from a phone. It needs a hosted locked folder per game, accounts and spending limits.
 
 **9. Terms to settle**
 - May a public game use a player's own Claude Code sign-in? [The rules](https://code.claude.com/docs/en/legal-and-compliance) let people sign in to Claude Code themselves but tell developers of products to use API keys. An API key is the safe choice until this is clear.
-- Privacy rules for shared games: consent text, one-year limit, contact.
+- Privacy law for shared games: a consent text, a one-year limit, deletion and a contact exist. A lawyer has not checked them.
 
 ## Open decisions (yours)
 - Should White be made to ask more than one opening question?
@@ -54,6 +54,7 @@ Limit: commits show results, not every step or mistake, so these lines are partl
 - Played for real only on a Mac with Claude Code. The other connections passed only against a stand-in service. Linux, Windows and Android are tested automatically with scripted pieces, not yet by hand.
 - The column a piece lands on has no meaning yet. Idea: one column per file of the project.
 - The simulated judge has rated every live move "clear" so far, so simulations cannot yet detect explanations that are too complicated. Human games matter most here.
+- The public board can't prove how a game was played: the marks for steering and understanding come from the player's own computer.
 - Titanic is famous, so models may know it already. Less known problems will test better.
 
 ## Improvement log

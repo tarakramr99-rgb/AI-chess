@@ -1,0 +1,85 @@
+name: Leaderboard
+# Someone opens an issue "Leaderboard: ...". The first job runs the program with no rights at all.
+# The second job may write, but never runs anything the sender wrote.
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      remove:
+        description: Number of a game to take off the board
+        required: true
+permissions: {}
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, 'Leaderboard:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The locked folder
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor || true
+      - name: Run the program again
+        if: github.event_name == 'issues'
+        run: python3 tools/board.py check "$GITHUB_EVENT_PATH" entry.json
+      - if: github.event_name == 'workflow_dispatch'
+        run: echo '{}' > entry.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: entry
+          path: entry.json
+          retention-days: 1
+  add:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      REMOVE: ${{ inputs.remove }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: entry
+          path: in
+      - name: Write the board
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          for try in 1 2 3 4 5 6; do  # again from the newest board if two games arrive together
+            rm -rf board
+            if git ls-remote --exit-code "$url" refs/heads/leaderboard >/dev/null; then
+              git clone -q --depth 1 --branch leaderboard "$url" board
+            else
+              git init -q -b leaderboard board && git -C board remote add origin "$url"
+            fi
+            if [ -n "$REMOVE" ]; then
+              python3 tools/board.py remove "$REMOVE" board | tee said.txt
+            else
+              python3 tools/board.py add in/entry.json board | tee said.txt
+            fi
+            git -C board add -A
+            git -C board diff --cached --quiet && exit 0
+            git -C board -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Update the board"
+            git -C board push -q origin leaderboard && exit 0
+            sleep $((RANDOM % 8 + 2))
+          done
+          echo "The board could not be written. The project owner will look at it." > said.txt
+      - name: Answer
+        if: github.event_name == 'issues'
+        run: |
+          printf '\n[See the board](https://github.com/%s/tree/leaderboard)\n' "$GITHUB_REPOSITORY" >> said.txt
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body-file said.txt
+          gh issue close "$ISSUE" -R "$GITHUB_REPOSITORY"

@@ -85,12 +85,17 @@ def elo(player):
     return read(path("players.json"), {}).get(player, {}).get("elo", START_ELO)
 
 
-def update_elo(player, opponent, score, game_id, parts):
+def counted(player, root):
+    """Has this game, or another branch of it, changed the player's Elo already?"""
+    return any(root in (h.get("root"), h.get("game")) for h in read(path("players.json"), {}).get(player, {}).get("history", []))
+
+
+def update_elo(player, opponent, score, game_id, parts, root=None):
     with players() as d:
         me = d.setdefault(player, {"elo": START_ELO, "history": []})
         expected = 1 / (1 + 10 ** ((opponent - me["elo"]) / 400.0))
         me["elo"] = round(me["elo"] + 40 * (score - expected))
-        me["history"].append({"game": game_id, "score": round(score, 2), "elo": me["elo"], "parts": parts})
+        me["history"].append({"game": game_id, "root": root or game_id, "score": round(score, 2), "elo": me["elo"], "parts": parts})
         return me["elo"]
 
 

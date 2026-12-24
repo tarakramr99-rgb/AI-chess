@@ -11,7 +11,7 @@ import sys
 import uuid
 from collections import defaultdict
 
-from aichess import cloud, providers, safe, store
+from aichess import cloud, project, providers, safe, store
 from aichess.config import ROOT
 
 COMMUNITY = os.path.join(ROOT, "community")
@@ -21,7 +21,7 @@ MOVE = ("n", "piece", "why", "instruction", "args", "explanation", "expected", "
         "directed", "captured", "reexplained", "fix", "eval", "advice", "time")
 RESULT = ("outcome", "clarity", "steps", "elo_before", "elo_after", "parts", "performance", "review", "rewind_to")
 GAME = ("id", "problem", "player", "judge", "backend", "models", "elo", "style", "parent", "hints", "recap", "moves", "captures",
-        "result", "solution", "transcript")
+        "result", "solution", "transcript", "goal")
 ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 
 
@@ -51,18 +51,27 @@ def read_text(path):
         return ""
 
 
-def pack(gid):
-    """One finished game as a shareable record. A person's name becomes a random, stable code."""
+def pack(gid, own=False):
+    """One finished game as a shareable record. A person's name becomes a random, stable code.
+
+    `own` = also a game on the player's own project, unless they kept that project private."""
     d = store.path("games", gid, "x")[:-2]
     s = store.read(os.path.join(d, "state.json"), None)
-    if not s or not s.get("result") or s["backend"] != "live" or s["problem"].startswith("own-"):  # your own code is never shared
+    if not s or not s.get("result") or s["backend"] != "live":
+        return None
+    mine = s["problem"].startswith("own-")
+    p = store.read(os.path.join(project.folder(s["problem"]), "problem.json"), None) if mine else None
+    if mine and (not own or not p or p.get("private", True)):  # projects from before this choice existed stay private
         return None
     g = pick(s, GAME)
     g["moves"] = [pick(m, MOVE) for m in s["moves"]]
     g["result"] = pick(s["result"], RESULT)
     g["transcript"] = [json.loads(l) for l in read_text(os.path.join(d, "events.jsonl")).splitlines()]
+    if mine:
+        g["goal"] = p["goal"]
     try:
-        g["solution"] = safe.text(os.path.join(d, "workspace"), "solution.py")
+        g["solution"] = (project.patch(os.path.join(project.folder(s["problem"]), "public"), os.path.join(d, "workspace"), left_out=p["left_out"])[:300_000] if mine
+                         else safe.text(os.path.join(d, "workspace"), "solution.py"))
     except (OSError, ValueError):
         g["solution"] = ""
     if s["judge"] != "human":
@@ -75,8 +84,22 @@ def pack(gid):
     return g
 
 
-def bundle(ids):
-    return {"format": FORMAT, "games": [g for g in map(pack, ids) if g]}
+def bundle(ids, own=False):
+    return {"format": FORMAT, "games": [g for g in (pack(i, own) for i in ids) if g]}
+
+
+def card(gid):
+    """What the public leaderboard needs: the program and how the game went, but nothing the player typed."""
+    s = store.read(os.path.join(store.path("games", gid, "x")[:-2], "state.json"), None)
+    r = (s or {}).get("result") or {}
+    if not r.get("parts") or s["backend"] != "live" or s["problem"].startswith("own-") or s.get("redo") or s.get("parent") and not s.get("backs") or r["outcome"] != "checkmate":
+        raise ValueError("Only a finished, reviewed win on a built-in problem, not branched from a finished game, can go on the public board.")
+    if s["judge"] == "human" and not s.get("recap"):
+        raise ValueError("Explain the program first. That is part of the score.")
+    return clean({"format": FORMAT, "id": s["id"], "problem": s["problem"], "computer": s["player"].split(":", 1)[-1] if s["judge"] != "human" else "",
+                  "white": str((s.get("models") or {}).get("player", ""))[:80], "standard": r.get("elo_after") is not None, "hints": s["hints"], "moves": "".join(m["piece"][0] if m["piece"] != "knight" else "n" for m in s["moves"]),
+                  "decisions": r["parts"]["decisions"], "understanding": r["parts"]["understanding"], "extra": round(sum(x for _, x in r["parts"].get("events", [])), 3),
+                  "solution": safe.text(os.path.join(store.path("games", gid, "x")[:-2], "workspace"), "solution.py")}, s["player"] if s["judge"] == "human" else "")
 
 
 def valid(g):
@@ -85,7 +108,7 @@ def valid(g):
             and isinstance(g.get("result"), dict) and g["result"].get("outcome") in ("checkmate", "stalemate")
             and isinstance(g.get("player"), str) and len(g["player"]) < 80
             and re.fullmatch(r"[a-z0-9_-]+", str(g.get("problem")))
-            and os.path.isfile(os.path.join(ROOT, "problems", g["problem"], "problem.json")))
+            and (g["problem"].startswith("own-") or os.path.isfile(os.path.join(ROOT, "problems", g["problem"], "problem.json"))))
 
 
 def check(b):
@@ -100,7 +123,7 @@ def check(b):
 def add(path, folder=COMMUNITY):
     if os.path.getsize(path) > MAX_BYTES:
         raise ValueError("the file is too large")
-    games = check(json.loads(read_text(path)))
+    games = [g for g in check(json.loads(read_text(path))) if not g["problem"].startswith("own-")]  # community/ is public: nobody's own project goes there
     os.makedirs(folder, exist_ok=True)
     new = 0
     for g in games:

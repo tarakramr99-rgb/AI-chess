@@ -61,8 +61,8 @@ def send_waiting():
             s = settings.load()["sharing"]
             if not s.get("on"):  # switched off meanwhile
                 return
-            games = share.bundle([gid])["games"]
-            if not games:  # practice games are never sent
+            games = share.bundle([gid], own=True)["games"]
+            if not games:  # practice games and private projects are never sent
                 _change(lambda s: s["waiting"].remove(gid) if gid in s["waiting"] else None)
                 continue
             secret = secrets.token_hex(16)

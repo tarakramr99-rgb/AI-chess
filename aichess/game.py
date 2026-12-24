@@ -13,7 +13,7 @@ import time
 import uuid
 from datetime import datetime
 
-from . import book, cloud, pieces, project, prompts, rules as own_rules, safe, store
+from . import book, cloud, pieces, project, prompts, rules as own_rules, safe, settings, store
 from .backend import BackendError
 from .config import ELO_WEIGHTS, MODELS, ROOT, RULES, START_ELO
 
@@ -76,8 +76,15 @@ class IllegalMove(Exception):
     pass
 
 
+class Ended(IllegalMove):
+    """The player ended this game while something was still running. Whatever comes back is thrown away."""
+    def __init__(self):
+        super().__init__("This game was ended.")
+
+
 class Game:
     def __init__(self, state, backend, sync=False):
+        self.dead = False
         self.s, self.backend, self.sync = state, backend, sync
         self.lock = threading.RLock()
         self._there = None
@@ -158,12 +165,34 @@ class Game:
         return os.path.join(self.dir, "workspace")
 
     def save(self):
-        store.write(os.path.join(self.dir, "state.json"), self.s)
+        with store.LOCK:
+            if self.dead:
+                raise Ended()
+            store.write(os.path.join(self.dir, "state.json"), self.s)
+
+    def end(self):
+        """Stop at once, whatever is running. It never waits for a model or a program, so it also works when those hang.
+
+        The last saved state becomes the end. Returns the ended game; this object can no longer change anything."""
+        with store.LOCK:
+            s = store.read(os.path.join(self.dir, "state.json"), None) or json.loads(json.dumps(self.s))
+            if s["result"]:
+                raise IllegalMove("This game is over already.")
+            self.dead = True
+            if s["moves"] and s["moves"][-1]["piece"] == "king" and s["moves"][-1]["exit"] is None:
+                s["moves"].pop()
+            s.update(status="ended", error=None, stopped=False, direct=None)
+            g = Game(s, self.backend, self.sync)
+            g.log("game", "ended by the player")
+            g.save()
+        return g
 
     def log(self, who, event, text="", **data):
         """Append to the transcript. Nothing is ever changed or removed there."""
         row = dict({"time": datetime.now().isoformat("T", "seconds"), "move": len(self.s["moves"]), "who": who,
                     "event": event, "text": text}, **data)
+        if self.dead:
+            raise Ended()
         with self.lock, open(os.path.join(self.dir, "events.jsonl"), "a") as f:
             f.write(json.dumps(row) + "\n")
 
@@ -209,6 +238,9 @@ class Game:
             self._learn()
             if self.s["backend"] == "live":
                 self._lesson(book.WHY[why])
+        # going back costs a little Elo; going back from a finished game, or taking over from a computer, is practice
+        s.update(root=self.s.get("root") or self.s["id"], backs=self.s.get("backs", 0) + 1,
+                 redo=bool(self.s.get("redo") or self.s["result"] or takeover or self.s["parent"] and not self.s.get("backs")))
         s.update(parent={"game": self.s["id"], "move": int(n)}, status="thinking", error=None, result=None, recap=None, stopped=False, direct=None,
                  id=new_id())
         if takeover:
@@ -352,6 +384,8 @@ class Game:
             raise
         if isinstance(u, dict):
             self._count(role, n, dict(u, again=u["tries"] - 1), time.monotonic() - t)
+        if self.dead:
+            raise Ended()
         return r
 
     def _count(self, role, move, u, seconds):
@@ -396,7 +430,13 @@ class Game:
     def _bg(self, fn, wait=False):
         if self.sync and (wait or self.backend.name == "mock"):
             return fn()
-        t = threading.Thread(target=fn, daemon=True)
+
+        def quiet():
+            try:
+                fn()
+            except Ended:
+                pass
+        t = threading.Thread(target=quiet, daemon=True)
         self.threads.append(t)
         t.start()
 
@@ -420,6 +460,8 @@ class Game:
         def run():
             try:
                 fn()
+            except Ended:
+                pass
             except Exception as e:  # show it and offer Retry instead of hanging
                 with self.lock:
                     self.s.update(status="error", error=str(e) if isinstance(e, BackendError) else "Something unexpected went wrong. Your game is saved, so try again. (%s)" % repr(e)[:300])
@@ -466,6 +508,7 @@ class Game:
                          self.told(c["piece"]) + "\nAlso give plain_explanation (what this move does and why) and expected_result. Do only what the player instructs.",
                          self.brief() + "\nPLAYER'S INSTRUCTION TO YOU: " + c["instruction"] + (
                              "\nYOU LOOKED FIRST: %s\n%s" % (m["looked"]["did"], m["looked"]["output"]) if m.get("looked") else ""), pieces.SCHEMAS[c["piece"]])
+            a = self._not_again(m, a)
             m["explanation"], m["expected"] = a.pop("plain_explanation"), a.pop("expected_result")
             m["args"] = a
         with self.lock:
@@ -510,6 +553,23 @@ class Game:
         if no:
             self.log("game", "guardrail", no, action=a)
             a = self.ask(role, system, prompt + "\nNOT ALLOWED: %s\nThat broke a rule: %s. Propose something that follows the rules." % (json.dumps(a)[:1500], no), schema)
+        return a
+
+    def _not_again(self, m, a):
+        """White must not go round in circles: the same move on the same files cannot bring anything new."""
+        same = lambda x: {k: v for k, v in x.items() if k not in ("plain_explanation", "expected_result")}
+        now, before = self._hash(), []
+        for x in reversed(self.s["moves"]):
+            if x.get("files", 0) != now:
+                break
+            if x["piece"] == m["piece"] and x["args"] == same(a):
+                before.append(x["n"])
+        m["files"] = now
+        if before:
+            m["repeats"] = before[0]
+            self.log("game", "repetition", "The same %s move as move %d, and no file has changed since." % (m["piece"], before[0]))
+        if len(before) >= 3 and not getattr(self.backend, "scripted", False):  # the scripted pieces know only a few moves
+            raise BackendError("White is going round in circles: this would be the same move for the %dth time. Go back to an earlier move, or end the game with the button at the top." % (len(before) + 1))
         return a
 
     def _tests(self, command):
@@ -715,6 +775,7 @@ class Game:
         line = " ".join("%d.%s" % (x["n"], {"knight": "N"}.get(x["piece"], x["piece"][0].upper())
                                    if x["piece"] != "king" else "K" + ("#" if x["exit"] == 0 else "?"))
                         + ("x" if x.get("captured") else "") for x in s["moves"])
+        self._deliver()
         store.append("lines.jsonl", {
             "game": s["id"], "problem": s["problem"], "player": s["player"], "judge": s["judge"], "backend": s["backend"], "player_elo": s["elo"],
             "models": s.get("models"), "outcome": outcome, "clarity": round(clarity, 2), "steps": steps, "tokens": self.tokens(), "line": line, "parent": s["parent"],
@@ -777,10 +838,41 @@ class Game:
             self.log("player", "takes a hint")
             self.save()
 
+    def events(self):
+        """What happened in the game and counts for the Elo besides the engine's review: [what, points] pairs.
+
+        Only things the player decides. Slow answers, long games, asking for an explanation and the AI's own weak moves cost nothing."""
+        ms, out = self.s["moves"], []
+        kings = [m for m in ms if m["piece"] == "king"]
+        grade = lambda m: (m.get("advice") or {}).get("quality")
+        bad = [m for m in ms if grade(m) in ("mistake", "blunder")]
+        missed = [m for m in bad if m.get("rating") == "clear" and m["piece"] not in ("king", "pawn")]
+        caught = [m for m in bad if m.get("rating") == "not_wanted"]
+        failed = [m for m in kings if m["exit"]]
+        blind = [m for m in failed if not any(x["piece"] == "queen" and x["exit"] == 0 for x in ms[:m["n"] - 1])]
+        count = lambda n, one, many: one if n == 1 else many % n
+        if kings and not failed:
+            out.append(["The king was found on the first final run", .04])
+        if ms and not bad and not self.s["captures"] and len(ms) > 3:
+            out.append(["No mistakes in the whole game", .04])
+        if caught:
+            out.append([count(len(caught), "You stopped a mistake", "You stopped %d mistakes"), .03 * min(2, len(caught))])
+        if missed:
+            out.append([count(len(missed), "A mistake went through as clear", "%d mistakes went through as clear"), -.03 * min(3, len(missed))])
+        if failed:
+            out.append([count(len(failed), "One final run failed", "%d final runs failed"), -.03 * min(3, len(failed))])
+        if blind:
+            out.append(["A final run failed that nobody had tested first", -.03])
+        if self.s.get("backs"):
+            out.append([count(self.s["backs"], "You went back once", "You went back %d times"), -.05 * min(4, self.s["backs"])])
+        if self.s["hints"]:
+            out.append([count(self.s["hints"], "One hint", "%d hints"), -ELO_WEIGHTS["hint_penalty"] * min(4, self.s["hints"])])
+        return [[a, round(b, 2)] for a, b in out]
+
     def rated(self):
         """Elo needs equal conditions: a full game with the standard White, pieces, engine and rules."""
         s, seat = self.s, {"judge": 0}
-        return (s["backend"] == "live" and not s.get("training") and not s.get("mixed") and not s["parent"] and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
+        return (s["backend"] == "live" and not s.get("training") and not s.get("mixed") and (not s["parent"] or s.get("backs")) and not s.get("redo") and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
                 and dict(s["models"], **seat) == dict(MODELS, **seat))
 
     def recap(self, text):
@@ -833,6 +925,19 @@ class Game:
         except (OSError, ValueError):
             return "(none was written)"
 
+    def _deliver(self):
+        """Copy the finished files to the folder the player chose, always into a new folder of their own."""
+        to = settings.output()
+        if not to or self.s["backend"] != "live" or self.s.get("training"):
+            return
+        name = re.sub(r"[^\w .-]+", " ", self.problem["title"].split(":")[0]).strip(" .")[:40] or "game"
+        to = os.path.join(to, "AI-chess %s %s" % (name, self.s["id"]))
+        try:
+            safe.copy(self.ws, to)
+            self.s["saved_to"] = to
+        except OSError as e:  # the folder is gone or full: the game itself is still saved
+            self.s["save_error"] = "The files could not be saved in your folder: %s" % (e.strerror or e)
+
     def _review_and_offer(self):
         self._review()
         if "review_error" not in self.s["result"]:
@@ -861,11 +966,14 @@ class Game:
                  "understanding": max(0, min(10, r["understanding"])) / 10, "hints": s["hints"]}
         # White can win without any help, so checkmate only counts as far as the player took part in it.
         parts["outcome"] = parts["checkmate"] * (parts["decisions"] + parts["understanding"]) / 2
-        perf = max(0, sum(w[k] * parts[k] for k in ("outcome", "decisions", "understanding")) - min(4, s["hints"]) * w["hint_penalty"])
+        # someone who only clicks earns no bonus: it grows with how well you steered
+        parts["events"] = [[a, round(b * parts["decisions"], 3) if b > 0 else b] for a, b in self.events()]
+        perf = max(0, min(1, sum(w[k] * parts[k] for k in ("outcome", "decisions", "understanding")) + sum(b for _, b in parts["events"])))
+        root = s.get("root") or s["id"]
         with self.lock:
             s["result"].update(review=r["feedback"], lessons=r["lessons"], parts=parts, performance=round(perf, 2))
-            if s["recap"] and self.rated():
-                s["result"]["elo_after"] = store.update_elo(s["player"], self.level_elo, perf, s["id"], parts)
+            if s["recap"] and self.rated() and not store.counted(s["player"], root):  # one game counts once, however often you branch it
+                s["result"]["elo_after"] = store.update_elo(s["player"], self.level_elo, perf, s["id"], parts, root)
             self.log("engine", "reviews the player", r["feedback"], scores=parts, performance=round(perf, 2),
                      elo_after=s["result"].get("elo_after"))
             self.save()

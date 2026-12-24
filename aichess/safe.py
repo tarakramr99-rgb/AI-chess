@@ -189,6 +189,15 @@ def remove(ws, name):
         os.unlink(last, dir_fd=fd)
 
 
+def private(folder):
+    """Hidden folders in your home folder (such as those with keys) and folders of the system itself are never a project."""
+    p, home = os.path.realpath(folder), os.path.realpath(os.path.expanduser("~"))
+    if p.startswith(home + os.sep):
+        return p[len(home) + 1:].startswith((".", "Library" + os.sep)) or p == os.path.join(home, "Library")
+    p = re.sub("^/private(?=/)", "", p) + os.sep
+    return p.startswith(("/etc/", "/dev/", "/proc/", "/sys/", "/System/", "/Library/", "/usr/", "/bin/", "/sbin/", "/boot/", "/root/")) and p != home + os.sep and not p.startswith("/usr/local/src/")
+
+
 def copy(ws, to):
     """Copy the normal files of a game folder to a new folder. Links, pipes and caches stay behind."""
     os.makedirs(to)

@@ -73,6 +73,18 @@ You can switch pieces off, let pawns look at files before they ask, make pieces 
 - **Best line:** checkmate first, then clarity, then fewest steps.
 - **Rewind:** go back to any move. This opens a new branch and keeps the old game.
 
+## When a game is stuck
+- **End or restart**, at the top of every game, works at once. It doesn't wait for the AI or for a program that hangs. The moves so far stay in **Past games**, and you can still go back to one of them.
+- **Going round in circles:** if White wants the same move for the fourth time and no file has changed since, the game stops and says so.
+- **Limits that always hold:** a model gets 3 minutes to answer, a command 30 seconds, White 24 moves before only the king is left, and then 3 repairs. So no game runs for ever.
+- **The app was closed or the computer stopped:** open it again and press *Continue last game*.
+
+## The public leaderboard
+A win on a built-in problem can go on the [public board](https://github.com/tarakramr99-rgb/AI-chess/tree/leaderboard). GitHub runs the program again. The Elo there is worked out from the start with the rules above:
+- The problem is the opponent and has an Elo of its own. It falls when people do well.
+- The first three rated games per player and problem count, and one game per problem and day.
+- A program that someone else sent before is refused.
+
 ## Elo: one scale for people and models
 Elo rates whoever sits in **your** seat. White, the pieces and the engine are always the same models in rated games, so scores compare fairly. Everyone starts at 600.
 
@@ -82,11 +94,28 @@ Elo rates whoever sits in **your** seat. White, the pieces and the engine are al
 | Steering: how useful your answers, feedback, choices and approvals were | 35% |
 | Understanding: your final explanation of the program, compared with the real code | 30% |
 
-- The engine scores the last two without knowing who played. Each hint costs 5 points out of 100, up to 20.
+- The engine scores the last two without knowing who played.
+
+**Events** then add or take points, out of 100. The program counts them, not an AI:
+
+| Event | Points |
+|---|---|
+| The king is found on the first final run | up to +4 |
+| No mistakes and nothing captured in the whole game | up to +4 |
+| You stop a mistake with "Not what I wanted" | up to +3 each, twice at most |
+| A mistake goes through because you called it clear | -3 each, three at most |
+| A final run fails | -3 each, three at most |
+| A final run fails that nobody had tested first | -3 |
+| You go back to an earlier move | -5 each, four at most |
+| You take a hint | -5 each, four at most |
+
+"Mistake" means a move the engine graded as a mistake or a blunder. Added points grow with your steering score, so someone who only clicks gets none.
+
 - White can win without your help, so clicking through earns almost nothing.
-- Saying "unclear" or "I don't understand" never lowers your Elo.
+- **Never costs anything:** saying "unclear" or "I don't understand", a slow AI, many tokens, a lost connection, or ending a stuck game.
+- One game counts once, however many branches you make of it. Going back after the end, or taking over from a computer, is practice.
 - Below 10 rated games an Elo is provisional and shown with a "?".
-- Unrated: rewound games, scripted games, games with other models, your own rules or your own code, and games where you skip the last question.
+- Unrated: ended games, scripted games, games with other models, your own rules or your own code, and games where you skip the last question.
 
 ## Model health and economy
 Under the board you can open **Model health**: calls, tokens, time, list price, and how full White's memory is. It turns yellow when something needs your attention.

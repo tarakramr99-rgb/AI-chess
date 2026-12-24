@@ -1,4 +1,4 @@
-// Record the three videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto|phone|gif]   (phone needs python3 phone/build.py first)
+// Record the four videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto|phone|create|gif]   (phone needs python3 phone/build.py first)
 // Needs Chrome and ffmpeg. Everything seen is the real page; music and sounds are made here, so nothing needs a licence.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), KIND = process.argv[2] || 'promo';
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = { promo: 8871, howto: 8872, phone: 8873, gif: 8874 }[KIND], PHONE = KIND == 'phone';
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = { promo: 8871, howto: 8872, phone: 8873, gif: 8874, create: 8875 }[KIND], PHONE = KIND == 'phone';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = spawn('python3', PHONE ? ['-m', 'http.server', PORT, '--bind', '127.0.0.1'] : ['play.py', '--mock', '--no-browser', '--port', PORT], { cwd: PHONE ? ROOT + '/dist/phone' : ROOT, stdio: 'ignore', env: { ...process.env, AICHESS_DATA: TMP + '/data', AICHESS_CONFIG: TMP + '/settings.json' } });
@@ -44,9 +44,9 @@ await ev(`(() => {
   window.heard = []; const play = Fun.play; Fun.play = (n) => window.mute || heard.push([n, Date.now() / 1000]);
   const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!String(u).endsWith('demo.json')) return r;
     const j = await r.json(); const tips = ${JSON.stringify(KIND == 'howto' ? TIPS : {})};
-    for (const g of Object.values(j)) { const told = {}; for (const f of g.frames) { const k = f.state.status, tip = f.state.moves.length && !told[k] && tips[k] || ''; if (tip) told[k] = 1; f.ms = Math.max(1500, f.ms * ${KIND == 'gif' ? .56 : .75}, ${KIND == 'gif' ? '300 + 42' : '900 + 70'} * (f.say.length + tip.length) + (f.press ? 500 : 0)); } } return new Response(JSON.stringify(j)); };
+    for (const g of Object.values(j)) { const told = {}; for (const f of g.frames) { if (!f.state || g.api) { f.ms = Math.max(3200, 1300 + 75 * f.say.length + (f.press ? 900 : 0)); continue; } const k = f.state.status, tip = f.state.moves.length && !told[k] && tips[k] || ''; if (tip) told[k] = 1; f.ms = Math.max(1500, f.ms * ${KIND == 'gif' ? .56 : .75}, ${KIND == 'gif' ? '300 + 42' : '900 + 70'} * (f.say.length + tip.length) + (f.press ? 500 : 0)); } } return new Response(JSON.stringify(j)); };
   const c = document.createElement('style'); c.textContent = \`
-    #demobar{display:none!important}#card{position:fixed;inset:0;z-index:99;background:radial-gradient(circle at 50% 35%,#3b3833,#1e1c1a);display:grid;place-content:center;justify-items:center;text-align:center;gap:18px;transition:opacity .45s;padding:40px}
+    #demobar{display:none!important}#caption.float{bottom:26px;font-size:20px;padding:12px 20px}.path{font-size:0!important}.path::after{content:'~/AI-chess/data';font-size:14px}#card{position:fixed;inset:0;z-index:99;background:radial-gradient(circle at 50% 35%,#3b3833,#1e1c1a);display:grid;place-content:center;justify-items:center;text-align:center;gap:18px;transition:opacity .45s;padding:40px}
     #card.off{opacity:0;pointer-events:none}#card h1{font-size:62px;line-height:1.1}#card h2{font-size:42px;max-width:21em;line-height:1.25}#card p{font-size:26px;color:#cfcac2;max-width:34em;line-height:1.45}#card b{color:#f0c04a}
     #card .num{background:#5d8f33;color:#fff;border-radius:50%;width:64px;height:64px;display:grid;place-items:center;font-size:32px;font-weight:800}
     #card code{font:24px ui-monospace,Menlo,monospace;background:#0009;padding:10px 18px;border-radius:8px;color:#a5d46f}
@@ -90,9 +90,10 @@ const tour = async () => {
   for (const k of ['a', 'c', 'b']) { await ev(`document.querySelector('[data-look=${k}]').click(); $('looks').classList.add('aim')`); await wait(1300); }
   if (!PHONE) { await show('.split.v', 'Drag a border to make a panel bigger. The arrow folds it.'); await ev("(async () => { const x = document.querySelector('.split.v'), y = 400; let v = x.getBoundingClientRect().left; const go = (n, c) => { const e = new PointerEvent(n, { bubbles: true, clientX: c, clientY: y, pointerId: 1 }); x.dispatchEvent(e); }; x.setPointerCapture = () => {}; go('pointerdown', v); for (let i = 0; i < 24; i++) { v += i < 12 ? -12 : 12; go('pointermove', v); await new Promise((r) => setTimeout(r, 50)); } go('pointerup', v); x.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); })()"); }
   await show('#sound', 'Sound on or off.');
+  await show('#stopnow', 'Stuck? End or restart works at once, even if the AI hangs.', "$('stopnow').hidden = false");
   await show('#top nav [data-go=rules]', 'How to play: the rules with pictures.', "Layout.open('code'); Demo.stop(); rules()"); await ev("scrollTo({ top: 520, behavior: 'smooth' })"); await wait(900);
   await show('#top nav [data-go=privacy]', 'Privacy: what stays with you, and what goes to the AI service.', 'scrollTo(0, 0); privacy()');
-  await show('#navsetup', 'Setup: your AI, your keys and who plays which part.', "scrollTo(0, 0); $('navsetup').click()"); await wait(500);
+  await show('#navsetup', 'Setup: your AI, your keys, your folder, and whether you share games.', "scrollTo(0, 0); $('navsetup').click()"); await wait(500);
   await say(''); await ev("document.querySelectorAll('.aim').forEach((x) => x.classList.remove('aim')); document.body.classList.remove('quiet')");
 };
 const over = "!$('over').hidden";
@@ -182,6 +183,14 @@ if (KIND == 'gif') {
   await ev("document.querySelector('[data-key]')?.closest('details').scrollIntoView({ block: 'center', behavior: 'smooth' })"); await wait(3400); await say('');
   await card('<h2>Good to know</h2><p>What you type goes to the AI service you choose. <b>Privacy</b> in the game shows what leaves your phone.</p>', 4600, 'move');
   await card('PARTY<h1>Your move.</h1><p>Scan to get the game</p>' + QR, 5500, 'win');
+} else if (KIND == 'create') {
+  await card('PARTY<h1>Create your own</h1><p>Your idea or your code, your rules, your models. This is a real game, played by Claude Haiku.</p>', 4600, 'move');
+  await ev("Demo.play('create')"); await clear();
+  const last = await ev("(async () => (await (await fetch('./demo.json')).json()).create.frames.at(-1).say)()");
+  while (await ev("$('caption').textContent") != last) await wait(200);
+  await wait(read(last) + 1500);
+  await card('<h2>Try it yourself</h2><p>Choose <b>Create</b> in the game. The folder <b>examples/shopping-list</b> has a tiny program with one mistake.</p>', 5000, 'ask');
+  await card('PARTY<h1>Your move.</h1><p>Scan to get the game</p>' + QR, 5500, 'win');
 } else {
   await card('PARTY<h1>How to play AI-chess</h1><p>Install it, connect an AI, find the king</p>', 3600, 'move');
   await card('<span class="num">1</span><h2>Download</h2><p>Scan the code, then take the file for your system.</p>' + QR, 7000, 'move');
@@ -200,7 +209,7 @@ if (KIND == 'gif') {
   await type('name', 'Ann'); await wait(400);
   await say('Say how much you know, and the explanations will fit you.'); await wait(2800);
   await click('[data-who=pc]'); await say('Watch shows demo games. They need no AI.'); await wait(2600);
-  await click('[data-who=make]'); await say('Create is for your own ideas and code.'); await wait(2000);
+  await click('[data-who=make]'); await say('Create is for your own ideas and code. A demo there shows every step.'); await wait(2000);
   await click('[data-go=own]'); await say('Say what you want. An AI prepares the goal, a checklist and the rules.'); await type('wish', 'A small to-do list for the terminal'); await wait(1800);
   // practice mode gives a fixed example, so show what a real AI suggested for this wish
   await ev(`(() => { const real = api; api = async (p, b) => p == '/api/plan' ? { ...(await real(p, b)), name: 'To-do list', goal: 'A small to-do list that adds, shows and ticks off tasks.', points: ['I can add a task with one command', 'I can see all my tasks, numbered', 'I can mark a task as done'], checks: ['python3 -m unittest test_todo'], notes: '', why: 'Small enough for one short game: one program, one test file.' } : real(p, b); })()`);
@@ -235,7 +244,7 @@ if (KIND == 'gif') {
 const end = Date.now() / 1000;
 await cmd('Page.stopScreencast');
 // a still picture with a play button, for the README
-await card(PHONE ? 'PARTY<h1>▶ On Android</h1><p>Install and play</p>' : KIND == 'promo' ? 'PARTY<h1>▶ Trailer</h1><p>1 minute, with sound</p>' : 'PARTY<h1>▶ How to play</h1><p>Install it, connect an AI, find the king</p>', 1500);
+await card(PHONE ? 'PARTY<h1>▶ On Android</h1><p>Install and play</p>' : KIND == 'create' ? 'PARTY<h1>▶ Create your own</h1><p>Your code, your rules, your models</p>' : KIND == 'promo' ? 'PARTY<h1>▶ Trailer</h1><p>1 minute, with sound</p>' : 'PARTY<h1>▶ How to play</h1><p>Install it, connect an AI, find the king</p>', 1500);
 if (KIND != 'gif') fs.writeFileSync(path.join(ROOT, 'docs', KIND + '.jpg'), Buffer.from((await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64'));
 const heard = (await ev('heard')).map(([n, t]) => [n, t - t0]);
 
@@ -278,7 +287,7 @@ const used = frames.map(([f, t]) => [f, Math.max(0, t - t0)]);
 fs.writeFileSync(TMP + '/list.txt', used.map(([f, t], i) => `file '${f}'\nduration ${Math.max(.001, (used[i + 1]?.[1] ?? end - t0) - (i ? t : 0)).toFixed(4)}`).join('\n') + `\nfile '${used.at(-1)[0]}'\n`);
 const dark = dips.flatMap(([a, b]) => [[a - .14, a - .1, .3], [a - .1, a - .06, .6], [a - .06, a - .02, .85], [a - .02, b, 1], [b, b + .04, .85], [b + .04, b + .08, .6], [b + .08, b + .12, .3]]).map(([a, b, v]) => `,drawbox=c=0x17150f@${v}:t=fill:enable='gte(t,${a.toFixed(3)})*lt(t,${b.toFixed(3)})'`).join('');
 const out = KIND == 'gif' ? TMP + '/gif.mp4' : path.join(ROOT, 'docs', KIND + '.mp4'), ff = (...a) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a]);
-ff('-f', 'concat', '-safe', '0', '-i', TMP + '/list.txt', '-f', 's16le', '-ar', '32000', '-ac', '1', '-i', TMP + '/sound.raw', '-vf', `fps=${KIND == 'promo' ? 30 : 24}${dark},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', KIND == 'howto' ? '32' : KIND == 'phone' ? '29' : '27', ...(KIND == 'promo' ? ['-af', 'loudnorm=I=-15:TP=-1.5'] : []), '-c:a', 'aac', '-ar', '44100', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out);
+ff('-f', 'concat', '-safe', '0', '-i', TMP + '/list.txt', '-f', 's16le', '-ar', '32000', '-ac', '1', '-i', TMP + '/sound.raw', '-vf', `fps=${KIND == 'promo' ? 30 : 24}${dark},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', KIND == 'howto' ? '33' : KIND == 'phone' ? '29' : '27', ...(KIND == 'promo' ? ['-af', 'loudnorm=I=-15:TP=-1.5'] : []), '-c:a', 'aac', '-ar', '44100', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out);
 if (KIND == 'gif') ff('-ss', gif[0].toFixed(2), '-to', gif[1].toFixed(2), '-i', out, '-vf', 'fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=80[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', path.join(ROOT, 'docs', 'demo.gif'));
 const mb = (fs.statSync(KIND == 'gif' ? path.join(ROOT, 'docs', 'demo.gif') : out).size / 1e6).toFixed(1);
 await wait(500);

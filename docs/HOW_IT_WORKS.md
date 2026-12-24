@@ -44,6 +44,8 @@ you, or a computer player  <->  web page (web/)  <->  server.py
 | `web/demo.js`, `tools/make_demo.py` | the recorded demo games |
 | `phone/` | the phone version |
 | `collector/` | the server for shared games |
+| `tools/board.py`, `.github/workflows/leaderboard.yml` | the public leaderboard: checks a game again and works out the Elo |
+| `examples/` | a tiny project to try Create with |
 | `tools/package.py`, `phone/android/build.sh` | build the downloads |
 
 ## The harness
@@ -61,6 +63,15 @@ You can read and change every text in the game under **Create > Choose what each
 ## The board
 The board is a picture of the work. Its rows are the progress: 20% what you want, 40% know the data, 60% write the program, 80% test it, 100% the king. `layout()` lets a piece join at the current row, move up when its work succeeds, and sends everyone back when progress is lost. `paths()` finds up to three legal chess moves for that, or a few more when falling back, and a pawn makes way when a piece is shut in. `march()` shows these steps one after another. Columns have no meaning.
 
+## Ending a stuck game
+`Game.end()` never waits for the game's lock, because a hanging model or program may hold it. It takes the last saved state, marks the old object as dead and hands over a new one. Whatever the old one still gets back is thrown away: `save()` and `log()` raise `Ended`. `_not_again()` notices the same move on the same files.
+
+## The public leaderboard
+The game makes a small card without anything the player typed (`share.card`). The player opens an issue with it on GitHub. A first job without rights runs the program again; a second one writes `board.json` and the page to the branch `leaderboard`. `board.py` plays all entries again in order, so the Elo never comes from a sender. To take a game off: **Actions > Leaderboard > Run workflow**, with the number of the game.
+
+## The recorded demos
+`python3 tools/make_demo.py` plays three scripted games again. The Create demo is a real game that was recorded once (`tools/demo_create.json`). While it plays, `demo.js` opens the real pages and gives them the recorded answers.
+
 ## Your own goal
 In a game on your own code the king stands for what you want to reach. He is found when all your commands succeed **and** you tick every point on your list. The engine says what it sees for each point, but only you decide. The next game can start from there, and its patch holds all changes since the first one.
 
@@ -70,7 +81,7 @@ The same Python engine runs in the page through [Pyodide](https://pyodide.org). 
 ## Tests
 | Command | What it checks |
 |---|---|
-| `python3 -m unittest discover tests` | rules, lock, own code, learning, connections, sharing |
+| `python3 -m unittest discover tests` | rules, lock, own code, learning, connections, sharing, ending stuck games, Elo events, the public board |
 | `node --no-warnings collector/test.mjs` | the collector |
 | `python3 tools/smoke.py` | a whole practice game against a running copy |
 | `python3 phone/android/play_test.py` | a whole practice game by tapping in the Android app |
