@@ -1,4 +1,4 @@
-# Lets bubblewrap build locked folders on Ubuntu 24.04 and newer. Same approach as Ubuntu's own profiles for browsers.
+# Lets bubblewrap build locked folders on Ubuntu 24.04. Same approach as Ubuntu's own profiles for browsers.
 abi <abi/4.0>,
 include <tunables/global>
 

@@ -100,3 +100,14 @@ So it separates careless from careful players. One game each cannot rank the two
 - Programs could keep running after their move, a clever search pattern could freeze the game, and `Tests/a.py` got around the protection of `tests/a.py`.
 - The patch lost pictures and empty files. Git now builds it.
 - Going back twice, leaving a page while the AI thinks, and damaged save files caused dead ends.
+
+**What a second review of the fixes found**
+- **A command could read what you type in other Terminal windows on a Mac.** They are now closed to it.
+- **A program could still outlive its move on a Mac** and change a protected test afterwards. The game now asks the system which programs belong to the locked folder.
+- **A patch could delete files that were still there** when a command had made thousands of new ones. A file now counts as deleted only when it is really gone, and protected files never appear in a patch.
+- The command to use the patch did nothing in a subfolder of a repository.
+- Preparing a game with AI dropped the player's own rules.
+
+**An engine that learns**
+- The plan was a thousand games between computers. One real game costs about half a dollar, so the engine first learns from the games people play anyway, for free. Training by computers is optional and has a cost limit.
+- Every third training game plays without the engine's advice. Without that comparison nobody could say whether it helps.

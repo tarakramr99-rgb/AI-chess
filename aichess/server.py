@@ -11,7 +11,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cloud, project, providers, rules, sandbox, seat, settings, store
+from . import book, cloud, project, providers, rules, sandbox, seat, settings, store, train
 from .backend import BackendError, Live
 from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
@@ -54,7 +54,7 @@ def get(gid):
                 else:
                     s.update(status="error", error="The app was closed while White was thinking.")
             r = s["result"]
-            if r and s["recap"] and not r.get("review") and not r.get("review_error"):
+            if r and (s["recap"] or s["judge"] != "human") and not r.get("review") and not r.get("review_error"):
                 r["review_error"] = "The app was closed during the review."
             computer = s["judge"] != "human"
             s["stopped"] = computer and not s["result"]
@@ -132,6 +132,15 @@ def change_setup(path, b):
     return setup()
 
 
+def learned(problem):
+    """What the engine learned about one problem, and the training run if there is one."""
+    if problem not in [p["id"] for p in problems()]:
+        raise ValueError("Choose a problem.")
+    models = train.pool()
+    return {"report": book.report(problem, BACKEND.name), "run": train.RUN.view() if train.RUN else None, "practice": BACKEND.name == "mock",
+            "pool": [settings.label({"connection": c, "model": m}) for c, m in models], "most": train.most_parallel(models)}
+
+
 def act(path, b):
     """Carry out one click. Returns what the page needs to show next."""
     if path == "/api/quit" and APP:
@@ -150,6 +159,16 @@ def act(path, b):
             return project.plan(b, lambda *a: fresh().ask("advisor", *a)[0])
         except BackendError as e:
             raise ValueError(str(e))
+    if path == "/api/train":
+        if b.get("stop"):
+            if train.RUN:
+                train.RUN.stop()
+        else:
+            if BACKEND.name == "live" and sandbox.problem():
+                raise ValueError("Setup is not finished: " + sandbox.problem())
+            train.start(problem=str(b.get("problem")), games=b.get("games"), minutes=b.get("minutes"), cost=b.get("cost"), parallel=b.get("parallel"),
+                        models=[m.strip() for m in str(b.get("models") or "").split(",") if m.strip()], mock=BACKEND.name == "mock")
+        return learned(str(b.get("problem")))
     if path == "/api/project":
         try:
             before = get(b["game"]) if b.get("game") else None
@@ -209,6 +228,8 @@ def act(path, b):
             g.teach(str(b.get("question", "")).strip()[:500], n if type(n) is int and 0 < n <= len(g.s["moves"]) else None)
         except BackendError as e:
             raise IllegalMove("The teacher did not answer: %s" % e)
+    elif path == "/api/feedback":
+        g.feedback(b.get("helped"), b.get("wasted"), str(b.get("text", ""))[:300])
     elif path == "/api/hint":
         g.hint()
     elif path == "/api/retry":
@@ -226,7 +247,7 @@ def act(path, b):
             if computer and not g.s["stopped"] and not g.s["result"]:
                 raise IllegalMove("Stop the game first.")
             name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
-            g = g.rewind(int(b.get("move") or 0), takeover=name if computer else None)
+            g = g.rewind(int(b.get("move") or 0), takeover=name if computer else None, why=str(b.get("why", "")))
         GAMES[g.s["id"]] = g
         begin(g)
     else:
@@ -289,12 +310,14 @@ class Handler(BaseHTTPRequestHandler):
                                                   ensure_ascii=False).encode("utf-8", "replace"))
             except IllegalMove as e:
                 return self.reply(400, {"error": str(e)})
+        if path == "/api/engine":
+            return self.handle_safely(lambda: learned(urllib.parse.parse_qs(q).get("problem", [""])[0]))
         if path == "/api/rules":
             return self.handle_safely(lambda: rules.view())
         if path == "/api/patch" and self.local():
             try:
                 g = get(q.replace("id=", ""))
-                return self.reply(200, project.patch(project.base(g.s["problem"]) if g.own else g.start_files, g.ws, full=True).encode("utf-8", "surrogateescape"), "text/plain")
+                return self.reply(200, g.changes(full=True).encode("utf-8", "surrogateescape"), "text/plain")
             except IllegalMove as e:
                 return self.reply(400, {"error": str(e)})
         if path == "/api/transcript" and self.local():

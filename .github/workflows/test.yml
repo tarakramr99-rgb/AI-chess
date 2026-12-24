@@ -36,6 +36,7 @@ jobs:
       - run: /usr/bin/python3 -m unittest tests.test_custom -v
       - run: /usr/bin/python3 -m unittest tests.test_models -v
       - run: /usr/bin/python3 -m unittest tests.test_cloud -v
+      - run: /usr/bin/python3 -m unittest tests.test_engine tests.test_review -v
       - run: node --no-warnings collector/test.mjs
       - run: node tests/board.mjs
       - name: The recorded demos and piece pictures are up to date

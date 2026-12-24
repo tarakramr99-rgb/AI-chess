@@ -66,8 +66,9 @@ def look(a, ws):
     return None, ""
 
 
-def execute(piece, a, ws, rules=own_rules.DEFAULT, protected=(), reach=None):
-    """Do the move for real. Returns (exit_code, output). `reach` = extra programs a command may use."""
+def execute(piece, a, ws, rules=own_rules.DEFAULT, protected=(), reach=None, start=None):
+    """Do the move for real. Returns (exit_code, output). `reach` = extra programs a command may use.
+    `start` = the folder with the files as they were before the game; protected files are put back from there."""
     try:
         no = own_rules.refuses(rules, piece, a, protected)
         if no:
@@ -80,7 +81,7 @@ def execute(piece, a, ws, rules=own_rules.DEFAULT, protected=(), reach=None):
             return 0, out[:CLIP]
         if piece == "knight":
             names = safe.names(ws) if a["file"] in ("*", "") else [a["file"]]
-            return 0, _search(a["pattern"], [(n, safe.text(ws, n)) for n in names])[:CLIP]
+            return 0, _search(a["pattern"], [(n, safe.text(ws, n)) for n in names[:5000]])[:CLIP]
         if piece == "rook":
             text = a["text"]
             if a["old"]:
@@ -98,12 +99,20 @@ def execute(piece, a, ws, rules=own_rules.DEFAULT, protected=(), reach=None):
             safe.put(ws, a["file"], text.encode("utf-8", "replace"), mode)
             return 0, "Wrote %s (%d lines)" % (a["file"], text.count("\n") + 1)
         if piece == "queen":
-            before = {n: (safe.data(ws, n), safe.mode(ws, n)) for n in safe.names(ws) if own_rules.matches(n, protected)}
+            before = {n: (safe.data(start or ws, n), safe.mode(start or ws, n)) for n in safe.names(start or ws) if own_rules.matches(n, protected)}
+            had = set(safe.names(ws))
             code, out = sandbox.run(own_rules.argv(rules, a["command"]), ws, 30, reach)
+            safe.unlock(ws)
+            now = safe.names(ws, 10_000_000)
+            if len(now) > safe.MOST:
+                for n in now:
+                    if n not in had:
+                        safe.remove(ws, n)
+                code, out = 3, out[-CLIP // 2:] + "\nGuardrail: the command left more than %d files. The new ones were removed." % safe.MOST
             back = restore(ws, before, protected)
             out = out[-CLIP:] or "(no output)"
             return (3, out + "\nGuardrail: protected files were changed and have been put back: " + ", ".join(back[:10])) if back else (code, out)
-    except (OSError, ValueError, re.error, sandbox.NoSandbox) as e:
+    except (OSError, ValueError, OverflowError, RecursionError, re.error, sandbox.NoSandbox) as e:
         return 2, "Move failed: %s" % e
     raise AssertionError(piece)
 

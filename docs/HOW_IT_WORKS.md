@@ -19,7 +19,7 @@ you, or a computer player  <->  web page (web/)  <->  server.py
 3. That **piece** proposes an action as plain data, such as "read lines 1-20 of train.csv". A model never acts itself.
 4. `rules.py` compares it with your rules. A forbidden action gets one new try.
 5. The queen and king wait for you. Then `pieces.py` carries the action out, and commands run in the locked folder of `sandbox.py`.
-6. The **engine** grades the move in the background. White never sees that.
+6. The **engine** grades the move in the background. White never sees that. When the game ends, `book.py` keeps its numbers for later hints.
 7. You judge the move, a snapshot is saved, and White thinks again.
 
 ## The files
@@ -37,6 +37,8 @@ you, or a computer player  <->  web page (web/)  <->  server.py
 | `aichess/providers.py`, `settings.py` | connections to AI services, keys and roles |
 | `aichess/backend.py` | real or scripted pieces |
 | `aichess/seat.py` | lets a model take your seat |
+| `aichess/book.py` | what the engine learned from earlier games |
+| `aichess/train.py` | games between computers to teach it more |
 | `aichess/store.py`, `cloud.py`, `share.py` | saving, opt-in sharing, export and import |
 | `web/app.js` | the page; `layout()` places the pieces by the rules of chess |
 | `web/demo.js`, `tools/make_demo.py` | the recorded demo games |
@@ -68,12 +70,15 @@ The same Python engine runs in the page through [Pyodide](https://pyodide.org). 
 ## Tests
 | Command | What it checks |
 |---|---|
-| `python3 -m unittest discover tests` | rules, lock, own code, connections, sharing |
+| `python3 -m unittest discover tests` | rules, lock, own code, learning, connections, sharing |
 | `node --no-warnings collector/test.mjs` | the collector |
 | `python3 tools/smoke.py` | a whole practice game against a running copy |
 | `python3 phone/android/play_test.py` | a whole practice game by tapping in the Android app |
 
 GitHub runs them on Mac, Linux and Windows for every change. **Release** builds the downloads and first plays a game in the Linux, Windows and Android ones.
+
+## Train the engine for a release
+Play training games for all three problems (`python3 -m aichess.train --problem titanic --games 100 --cost 60`), then run `python3 -m aichess.train --publish`. It writes `problems/*/engine.json`: only counts from training games, nothing a person did. With 30 or more games for every problem it also adjusts their levels to how hard they turned out to be.
 
 ## Make a release
 1. Write the changes into `HISTORY.md` and commit them.

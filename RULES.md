@@ -5,7 +5,7 @@
 ## Sides
 - **White, the player (Opus):** picks which piece moves next and says why.
 - **Black, you:** you have no pieces. You answer the pawns, judge every move and give the go-ahead for the queen and king.
-- **Engine (a separate Opus):** grades moves and knows the reference lines. White never sees its advice during a game. You can, with **Hint**.
+- **Engine (a separate Opus):** grades moves and knows the reference lines. White never sees its grades during a game. You can see its best moves, with **Hint**.
 
 ## Pieces
 | Piece | Model | What a move does |
@@ -98,6 +98,20 @@ After your last answer, **Teach me this game** explains why moves were good, wha
 
 ## Computer players
 A Claude model can take your seat. It sees what your screen shows and has the same buttons. You can stop it, then take over from any move.
+
+## How the engine learns
+The engine is still an AI model, but it now has a memory of numbers: from each kind of position, how well did each piece do?
+
+- **What counts:** checkmate or not, the number of steps, moves you called unclear or unwanted, second explanations, hints, broken moves, and the place you went back to and why. After a game you can name the move that helped most, a move that was not needed, and what White should do better.
+- **How much:** one of your games counts as much as three games between computers. The engine gives numbers for a piece only after about five games that passed through that position.
+- **What it changes:** the hints, the engine's grades, up to 2 points of the evaluation, and what White is told about earlier games. What you write becomes a lesson for White.
+- **Elo:** learning never changes your past Elo. White does get better on your computer over time, so a later game may be a little easier. The level of the three problems changes only with a new version of the game, and is then the same for everyone.
+- **Where:** in `data/engine.jsonl` on your computer. Nothing is sent.
+
+### Training
+Under **Create > What the engine learned** computers can play many games. Each game draws random models. One third gets the engine's advice, one third plays without it, and one third tries moves that were tested too little. The page compares the first two, with a range that shows how sure the numbers are. A run stops at your limit for games, minutes or dollars. The dollar limit counts list prices and estimates the games still running, so the last ones can pass it a little.
+
+From a terminal: `python3 -m aichess.train --help`
 
 ## Transcript
 Every game keeps a full record: White's choices and reasons, questions, answers, confusion and new explanations, exact actions and their output, ratings, approvals, engine grades, checks and the final review. Nothing in it is overwritten.

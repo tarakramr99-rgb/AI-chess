@@ -1,8 +1,10 @@
 """Run commands in a locked folder: no internet, no writes outside, no reading of personal files.
 
 Mac uses sandbox-exec, Linux (and Windows through WSL) uses bubblewrap. If neither works, nothing runs."""
+import ctypes
 import functools
 import os
+import platform
 import re
 import shutil
 import signal
@@ -46,14 +48,21 @@ def _mac(argv, folder, reach, scratch):
         # Other programs stay invisible: their settings can hold keys. No signals to them either.
         "(deny process-info*)(allow process-info* (target self))(deny signal)(allow signal (target same-sandbox))"
         "(deny sysctl-read)(allow sysctl-read (sysctl-name-prefix \"hw.\") (sysctl-name-prefix \"kern.os\") (sysctl-name-prefix \"machdep.cpu.\")"
-        " (sysctl-name \"kern.version\" \"kern.hv_support\" \"kern.argmax\" \"kern.hostname\" \"kern.maxfilesperproc\" \"kern.secure_kernel\" \"kern.bootargs\" \"vm.loadavg\"))"
+        " (sysctl-name \"kern.version\" \"kern.hv_support\" \"kern.argmax\" \"kern.hostname\" \"kern.maxfilesperproc\" \"kern.secure_kernel\" \"kern.bootargs\" \"kern.sysv.semmns\" \"vm.loadavg\"))"
         # setsid and setpgid: nothing may leave the group that is ended after the command
         "(deny syscall-unix (syscall-number 147 82))"
         "(deny process-exec (literal \"/usr/bin/osascript\") (literal \"/usr/bin/open\") (literal \"/bin/launchctl\"))"
         "(deny file-write*)(deny file-read-data %s)"
         "%s(allow file-read* file-read-data file-write* (subpath %s) (subpath %s))"
-        "(allow file-write* (literal \"/dev/null\"))" % (private, "".join("(allow file-read* file-read-data (subpath %s))" % _q(p) for p in reach["read"]), _q(folder), _q(scratch)))
-    env = {"PATH": ":".join(reach["path"] + [os.path.dirname(python()), "/usr/bin", "/bin"]), "HOME": scratch, "TMPDIR": scratch, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+        "(allow file-write* (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (regex #\"^/dev/fd/\"))"
+        # your other Terminal windows: what you type there is private
+        "(deny file-read-data file-write* file-ioctl (regex #\"^/dev/(tty|pty|cu)\"))" % (private, "".join("(allow file-read* file-read-data (subpath %s))" % _q(p) for p in reach["read"]), _q(folder), _q(scratch)))
+    programs = os.path.join(scratch, "bin")  # only Python itself: its own folder also holds a compiler that does not work in here
+    os.makedirs(programs, exist_ok=True)
+    for name in ("python3", "python"):
+        if not os.path.lexists(os.path.join(programs, name)):
+            os.symlink(python(), os.path.join(programs, name))
+    env = {"PATH": ":".join(reach["path"] + [programs, "/usr/bin", "/bin"]), "USER": "player", "LOGNAME": "player", "HOME": scratch, "TMPDIR": scratch, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
     return ["/usr/bin/sandbox-exec", "-p", profile] + argv, env
 
 
@@ -130,14 +139,36 @@ def _too_much(pid, *folders):
 
 
 def _sweep(scratch):
-    """On a Mac, end programs that slipped out of the group. They carry the name of their scratch folder. On Linux, bubblewrap ends them all."""
-    if sys.platform == "darwin":
-        for l in _ps("-xEww", "-o", "pid=", "-o", "command="):
-            if os.path.basename(scratch) in l:
-                try:
-                    os.kill(int(l.split()[0]), signal.SIGKILL)
-                except (ValueError, ProcessLookupError, PermissionError):
-                    pass
+    """On a Mac, end programs that slipped out of the group. The system knows them: only they are locked in and may write to this scratch
+    folder. On Linux, bubblewrap ends them all."""
+    if sys.platform != "darwin":
+        return
+    scratch = os.path.realpath(scratch)
+    for _ in range(20):  # again, in case one of them started another meanwhile
+        left = [int(l) for l in _ps("-xo", "pid=") if l.strip().isdigit() and _locked_in(int(l), scratch)]
+        if not left:
+            return
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        time.sleep(.02)
+
+
+@functools.lru_cache(maxsize=None)
+def _check():
+    return ctypes.CDLL("/usr/lib/libsandbox.1.dylib").sandbox_check
+
+
+def _locked_in(pid, scratch):
+    """Is this program inside the locked folder that belongs to `scratch`?"""
+    ask, number, text = _check(), ctypes.c_int, ctypes.c_char_p
+    if ask(number(pid), None, number(0)) != 1:
+        return False
+    pad = [ctypes.c_long(0)] * (5 if platform.machine() == "arm64" else 0)  # there, open-ended arguments are passed on the stack
+    may_write = lambda p: ask(number(pid), text(b"file-write-data"), number(1 | 0x40000000), *pad, text(os.fsencode(p))) == 0
+    return may_write(scratch) and not may_write(os.path.dirname(scratch))
 
 
 def _start(wrap, argv, folder, timeout, reach, scratch):
@@ -176,7 +207,7 @@ def problem():
         with tempfile.TemporaryDirectory() as t:
             code, out = _run([python(), "-c", "import sys; assert sys.version_info >= (3, 9); print('fine')"], t, 20)
             if code and sys.platform == "linux" and re.search(r"uid map|namespace|Permission denied|Operation not permitted|RTM_NEWADDR", out):
-                return "Your system does not let bubblewrap build the locked folder. Ubuntu 24.04 and newer need one more step: see Linux in the README. (" + out.strip()[-200:] + ")"
+                return "Your system does not let bubblewrap build the locked folder. Ubuntu 24.04 needs one more step: see Ubuntu 24.04 in the README. (" + out.strip()[-200:] + ")"
             if code or "fine" not in out:
                 return "Python 3.9 or newer did not run in the locked folder: " + out.strip()[-300:]
             with tempfile.NamedTemporaryFile(dir=os.path.dirname(DATA), prefix=".aichess-probe-") as f:

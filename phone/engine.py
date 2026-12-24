@@ -16,7 +16,7 @@ import urllib.parse
 DATA = os.environ["AICHESS_DATA"]
 os.makedirs(DATA, exist_ok=True)
 
-from aichess import checker, cloud, game, pieces, project, prompts, providers, rules, safe, sandbox, server, settings, store  # noqa: E402, prompts
+from aichess import book, checker, cloud, game, pieces, project, prompts, providers, rules, safe, sandbox, server, settings, store  # noqa: E402, prompts
 from aichess.backend import Live, Mock  # noqa: E402
 
 UNDO = os.path.join(os.path.dirname(DATA), "undo")
@@ -218,7 +218,7 @@ def route(path, b):
                     shutil.rmtree(os.path.join(DATA, "games", g), ignore_errors=True)
                     gone += 1
             return {"deleted": gone}
-        if path in ("/api/project", "/api/plan") or path == "/api/new" and b.get("model"):
+        if path in ("/api/project", "/api/plan", "/api/train") or path == "/api/new" and b.get("model"):
             raise ValueError("That works only in the computer version.")
         return server.act(path, b)
     if path == "/api/state":
@@ -227,6 +227,8 @@ def route(path, b):
         return dict(server.home(), phone=True)
     if path == "/api/setup":
         return dict(server.setup(), phone=True, games=len(games()))
+    if path == "/api/engine":
+        return {"report": book.report(v.get("problem", ""), server.BACKEND.name), "run": None, "practice": server.BACKEND.name == "mock", "pool": [], "most": 1}
     if path == "/api/rules":
         return rules.view()
     if path == "/api/files":

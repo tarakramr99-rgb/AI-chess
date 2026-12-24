@@ -13,7 +13,7 @@ import time
 import uuid
 from datetime import datetime
 
-from . import cloud, pieces, project, prompts, rules as own_rules, safe, store
+from . import book, cloud, pieces, project, prompts, rules as own_rules, safe, store
 from .backend import BackendError
 from .config import ELO_WEIGHTS, MODELS, ROOT, RULES, START_ELO
 
@@ -59,8 +59,13 @@ def level(elo, words=45):
     return "%s. LENGTH: at most %d words for each explanation or comment, %d for any other text, %d for an answer option. Say only what matters" % (who, words, max(12, words // 2), 10)
 
 
-def new_id():
-    return datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+def new_id(used=set(), lock=threading.Lock()):
+    while True:
+        x = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+        with lock:  # in training, many games can start in the same second
+            if x not in used:
+                used.add(x)
+                return x
 
 
 def problem_dir(pid):
@@ -76,13 +81,14 @@ class Game:
         self.s, self.backend, self.sync = state, backend, sync
         self.lock = threading.RLock()
         self._there = None
+        self.coach = None  # in training: chooses the piece White moves next
         self.threads = []
         self.problem = store.read(os.path.join(problem_dir(state["problem"]), "problem.json"), None)
 
     # ---------- creating, saving, branching
     @classmethod
     def new(cls, backend, player="you", problem="titanic", judge="human", level="beginner", rules=None, sync=False,
-            lessons=None, custom=None):
+            lessons=None, custom=None, training=False):
         gid = new_id()
         s = {"id": gid, "problem": problem, "player": player, "judge": judge, "backend": backend.name,
              "elo": store.elo(player), "style": STYLE[level] + store.elo(player) - START_ELO, "rules": dict(RULES, **(rules or {})), "custom": dict(own_rules.DEFAULT, **(custom or {})), "status": "thinking",
@@ -90,12 +96,28 @@ class Game:
              "pending_piece": None, "cost": 0.0, "parent": None, "error": None, "models": getattr(backend, "models", None),
              "setup": getattr(backend, "setup", None), "hints": 0, "result": None, "direct": None, "recap": None, "stopped": False,
              "lessons": store.lessons(problem) if lessons is None else lessons}
+        if training:
+            s["training"] = True
+        if lessons is not None:
+            s["frozen"] = True
         s["rules"]["troubleshoot_moves"] = s["custom"]["repairs"] if custom else s["rules"]["troubleshoot_moves"]
         g = cls(s, backend, sync)
         shutil.copytree(os.path.join(problem_dir(problem), "public"), g.ws)
         g.log("game", "start", "%s plays %s (Elo %d)" % (player, g.problem["title"], s["elo"]), models=s["models"])
         g.snapshot()
         return g
+
+    @property
+    def level_elo(self):
+        """How hard the problem is. Only the training that comes with the game may change it, so that it is the same for everyone."""
+        return book.shipped(self.s["problem"]).get("elo") or self.problem["elo"]
+
+    def position(self):
+        return book.position(self.milestones(), self.s["clock"], self.s["moves"])
+
+    def book(self, legal):
+        """What did best from here in earlier games. Empty while there are too few, and in a league, where every player must meet the same White."""
+        return [] if self.s.get("frozen") else book.best(self.s["problem"], self.position(), legal, self.s["backend"])
 
     @property
     def own(self):
@@ -122,6 +144,10 @@ class Game:
     @property
     def start_files(self):
         return os.path.join(problem_dir(self.s["problem"]), "public")
+
+    def changes(self, full=False):
+        """What White changed, as a patch. `full` = since the first game on this project, for the player's own copy."""
+        return project.patch(project.base(self.s["problem"]) if full and self.own else self.start_files, self.ws, full, self.protected, self.start_files, self.problem.get("left_out", ()) if self.own else ())
 
     @property
     def dir(self):
@@ -169,16 +195,26 @@ class Game:
         store.write(os.path.join(d, "state.json"), self.s)
         self.save()
 
-    def rewind(self, n, takeover=None):
+    def rewind(self, n, takeover=None, why=""):
         """Branch a new game from just after move n. The old game stays. `takeover` = a person who takes the seat."""
         d = os.path.join(self.dir, "snapshots", str(int(n)))
         if not os.path.isdir(d):
             raise IllegalMove("There is no saved position after move %s." % n)
         s = store.read(os.path.join(d, "state.json"), None)
+        if self.s["judge"] == "human" and why in book.WHY:  # going back for a reason teaches the engine; just trying something does not
+            with self.lock:
+                self.s["went_back"] = {"to": int(n), "why": why}
+                self.log("player", "goes back", why)
+                self.save()
+            self._learn()
+            if self.s["backend"] == "live":
+                self._lesson(book.WHY[why])
         s.update(parent={"game": self.s["id"], "move": int(n)}, status="thinking", error=None, result=None, recap=None, stopped=False, direct=None,
                  id=new_id())
         if takeover:
             s.update(player=takeover, judge="human")
+        elif self.s["judge"] == "human":  # after joining in, older positions still name the computer
+            s.update(player=self.s["player"], judge="human")
         g = Game(s, self.backend, self.sync and not takeover)
         safe.copy(os.path.join(d, "workspace"), g.ws)
         for k in range(int(n)):  # so that you can look at, and go back to, the moves before this one
@@ -250,7 +286,7 @@ class Game:
             v += GRADES.get((m.get("advice") or {}).get("quality"), 0)
             if m["piece"] == "king" and m.get("exit"):
                 v -= 2
-            m["eval"] = round(max(-9.9, min(9.9, v + m.get("progress", 0))), 1)
+            m["eval"] = round(max(-9.9, min(9.9, v + m.get("progress", 0) + (0 if m.get("chance") is None else 4 * (m["chance"] - .5)))), 1)
         if self.s["status"] in ("checkmate", "stalemate") and self.s["moves"]:
             self.s["moves"][-1]["eval"] = 10 if self.s["status"] == "checkmate" else -10
 
@@ -258,7 +294,7 @@ class Game:
     def brief(self):
         s, out, last = self.s, [], {}
         for m in s["moves"]:
-            if m["piece"] == "rook" and not m["args"].get("old"):
+            if m["piece"] == "rook" and m["exit"] == 0 and not m["args"].get("old"):
                 last[m["args"].get("file")] = m["n"]
         for m in s["moves"]:
             # what is old and long costs tokens in every later call, so only recent output stays complete
@@ -275,7 +311,7 @@ class Game:
         clock = "" if s["clock"] is None else "\nTROUBLESHOOTING: the final run failed; %d moves left before the last try." % s["clock"]
         clock += self._limits()
         return ("PROBLEM\n%s\n%s\nWORKSPACE FILES: %s\n\nMOVES SO FAR\n%s%s\n" % (
-            self.problem["statement"], self._notes(), ", ".join(safe.names(self.ws)[:300]), "\n".join(out) or "none", clock))
+            self.problem["statement"], self._notes(), ", ".join(safe.names(self.ws, 300, cut=True)), "\n".join(out) or "none", clock))
 
     def level(self):
         return level(self.s["style"], self.custom.get("words", 45))
@@ -372,6 +408,10 @@ class Game:
     def go(self):
         """White thinks and proposes the next move."""
         with self.lock:
+            m = self.s["moves"][-1] if self.s["moves"] else None
+            if self.s["status"] == "error" and m and not m.get("rating") and m["piece"] != "king":  # finish this move first
+                self.s.update(error=None, status="awaiting_rating" if m["exit"] is not None or m["output"] else "awaiting_answer" if m["piece"] == "pawn" else "awaiting_approval")
+                return self.save()
             self.s.update(status="thinking", error=None)
             self.save()
         self._bg(self._guard(self._step), wait=True)
@@ -387,16 +427,21 @@ class Game:
         return run
 
     def _step(self):
-        s, legal = self.s, self.legal()
+        s, legal, here = self.s, self.legal(), self.position()
+        known = [x for x in self.book(legal) if x["won"] is not None]
         want = s["direct"]  # forgotten only when the move is there, so that it survives a lost connection
         if want in legal:
             legal = [want]
+        elif self.coach:
+            pick = self.coach(here, legal)
+            legal = [pick] if pick else legal
         if legal == ["king"]:
             c = {"piece": "king", "instruction": "", "why": "You called for the final run." if want == "king" else "The king is the only move left: run it and see."}
         else:
             system = self.told("white")
             ls = s["lessons"]
             prompt = self.brief() + ("\nLESSONS FROM EARLIER GAMES\n- " + "\n- ".join(ls) + "\n" if ls else "") + \
+                ("\nWHAT WORKED FROM THIS POSITION IN EARLIER GAMES: " + "; ".join("%s found the king in %d%% of %d games" % (x["piece"], x["won"], x["games"]) for x in known[:3]) if known else "") + \
                 "\nLEGAL PIECES: " + ", ".join(legal) + (" (the user chose this piece)" if want in legal else "")
             for _ in range(2):
                 c = self.ask("player", system, prompt, PLAYER_SCHEMA)
@@ -406,7 +451,7 @@ class Game:
                 prompt += "\n%s is not legal now. Choose a legal piece." % c["piece"]
             else:
                 raise BackendError("White kept choosing an illegal piece.")
-        m = {"n": len(s["moves"]) + 1, "piece": c["piece"], "why": c["why"], "instruction": c["instruction"],
+        m = {"n": len(s["moves"]) + 1, "at": here, "piece": c["piece"], "why": c["why"], "instruction": c["instruction"],
              "args": {}, "explanation": c["why"], "expected": "", "exit": None, "output": "", "rating": None,
              "fix": s["clock"] is not None and c["piece"] != "king", "reexplained": 0, "time": datetime.now().isoformat("T", "seconds")}
         if c["piece"] == "king":
@@ -440,7 +485,7 @@ class Game:
         """The engine says for each point whether it looks reached, and where to see it. The player decides."""
         out = [{"text": p, "reached": None, "evidence": ""} for p in self.points]
         try:
-            changes = project.patch(self.start_files, self.ws)[:30000]
+            changes = self.changes()[:30000]
             r = self.ask("advisor", self.told("points"),
                          self.brief() + "\nALL CHANGES\n%s\nPOINTS\n%s" % (changes, "\n".join("%d. %s" % (i + 1, p) for i, p in enumerate(self.points))), POINTS_SCHEMA)["points"]
             for o, x in zip(out, r if len(r) == len(out) else []):
@@ -474,7 +519,7 @@ class Game:
 
     def _execute(self, m):
         m["exit"], m["output"] = pieces.execute(m["piece"], m["args"], self.ws, self.custom, self.protected,
-                                                project.reach(self.problem["tools"]) if self.own else None)
+                                                project.reach(self.problem["tools"]) if self.own else None, self.start_files)
         if m["piece"] == "queen" and m["exit"] == 0 and self._tests(m["args"]["command"]):
             self.s["tested_hash"] = self._hash()
         # Python exits 1 on a crash too, so a traceback counts as broken. A plain exit 1 is a useful "no".
@@ -485,11 +530,13 @@ class Game:
 
     def _done(self, m, status):
         m["progress"] = sum(self.milestones().values())
+        m["chance"] = book.chance(self.s["problem"], self.position(), self.s["backend"])
         self.s["status"] = status
         if m["fix"]:
             self.s["clock"] -= 1
         self.score()
-        self._bg(lambda: self._advise(m))
+        if not self.s.get("training"):  # training is judged by how games end; grades would double its cost
+            self._bg(lambda: self._advise(m))
 
     def _capture(self, m, why):
         if not m.get("captured"):
@@ -675,6 +722,33 @@ class Game:
                                                        "comment": x.get("comment"), "directed": x.get("directed"),
                                                        "engine": (x.get("advice") or {}).get("quality")} for x in s["moves"]]})
         self.snapshot()
+        if not s.get("training"):
+            self._learn()
+
+    def feedback(self, helped=None, wasted=None, text=""):
+        """After the game: which move helped, which was not needed, and what White should do better. Teaches the engine; never changes Elo."""
+        with self.lock:
+            if not self.s["result"] or self.s["judge"] != "human":
+                raise IllegalMove("That comes after your own game.")
+            if self.s.get("feedback"):
+                raise IllegalMove("You already told the engine. Thank you.")
+            ok = lambda n: n if type(n) is int and 0 < n <= len(self.s["moves"]) else None
+            self.s["feedback"] = {"helped": ok(helped), "wasted": ok(wasted), "text": " ".join(text.split())[:300]}
+            self.log("player", "teaches the engine", self.s["feedback"]["text"], helped=ok(helped), wasted=ok(wasted))
+            self.save()
+        self._learn()
+        if self.s["feedback"]["text"] and self.s["backend"] == "live":
+            self._lesson(self.s["feedback"]["text"])
+
+    def _lesson(self, text):
+        store.append("lessons.jsonl", {"problem": self.s["problem"], "game": self.s["id"], "judge": "human", "text": text})
+
+    def _learn(self):
+        """Add the numbers of this game to the database on this computer. Nothing may go wrong for the player if that fails."""
+        try:
+            book.record(self.s)
+        except Exception as e:
+            self.log("engine", "could not learn from this game", repr(e))
 
     # ---------- the engine
     def _advise(self, m):
@@ -690,19 +764,23 @@ class Game:
 
     def _engine_view(self):
         best = [{k: l[k] for k in ("line", "outcome", "clarity", "steps")} for l in store.best_lines(self.s["problem"])]
-        return self.brief() + "\nREFERENCE LINES\n%s\nBEST SAVED LINES\n%s\nLEGAL NEXT: %s" % (
-            json.dumps(self.problem["reference_lines"]), json.dumps(best), ", ".join(self.legal()))
+        legal = self.legal()
+        known = self.book(legal)
+        return self.brief() + ("\nRESULTS FROM THIS POSITION IN EARLIER GAMES\n%s\n" % json.dumps(known[:4]) if known else "") + "\nREFERENCE LINES\n%s\nBEST SAVED LINES\n%s\nLEGAL NEXT: %s" % (
+            json.dumps(self.problem["reference_lines"]), json.dumps(best), ", ".join(legal))
 
     def hint(self):
         with self.lock:
             self.s["hints"] += 1
+            if self.s["moves"]:
+                self.s["moves"][-1]["hint"] = True
             self.log("player", "takes a hint")
             self.save()
 
     def rated(self):
         """Elo needs equal conditions: a full game with the standard White, pieces, engine and rules."""
         s, seat = self.s, {"judge": 0}
-        return (s["backend"] == "live" and not s["parent"] and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
+        return (s["backend"] == "live" and not s.get("training") and not s["parent"] and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
                 and dict(s["models"], **seat) == dict(MODELS, **seat))
 
     def recap(self, text):
@@ -725,7 +803,7 @@ class Game:
                 raise IllegalMove("The teacher comes after your last answer, so that your own explanation stays your own.")
             if len(s.get("asked", [])) >= 20 and question:
                 raise IllegalMove("That was the last question for this game.")
-        work = project.patch(self.start_files, self.ws) if self.own else self._solution()
+        work = self.changes() if self.own else self._solution()
         about = "%s\nENGINE'S GRADES\n%s\nRESULT: %s\nTHE FINISHED WORK\n%s\nTHE PERSON'S OWN EXPLANATION: %s\n" % (
             self.brief(), "\n".join("Move %d: %s. %s" % (m["n"], m["advice"].get("quality"), m["advice"].get("comment")) for m in s["moves"] if m.get("advice")),
             s["result"]["outcome"], work[:12000], s["recap"] or "(skipped)")
@@ -766,7 +844,7 @@ class Game:
     def _review(self):
         s = self.s
         try:
-            code = (project.patch(self.start_files, self.ws) if self.own else safe.text(self.ws, "solution.py"))[:12000]
+            code = (self.changes() if self.own else safe.text(self.ws, "solution.py"))[:12000]
         except (OSError, ValueError):
             code = "(none was written)"
         try:
@@ -787,10 +865,12 @@ class Game:
         with self.lock:
             s["result"].update(review=r["feedback"], lessons=r["lessons"], parts=parts, performance=round(perf, 2))
             if s["recap"] and self.rated():
-                s["result"]["elo_after"] = store.update_elo(s["player"], self.problem["elo"], perf, s["id"], parts)
+                s["result"]["elo_after"] = store.update_elo(s["player"], self.level_elo, perf, s["id"], parts)
             self.log("engine", "reviews the player", r["feedback"], scores=parts, performance=round(perf, 2),
                      elo_after=s["result"].get("elo_after"))
             self.save()
+        if not s.get("training"):
+            self._learn()  # again, now with the performance
         if s["backend"] == "live":
             for t in r["lessons"]:
                 store.append("lessons.jsonl", {"problem": s["problem"], "game": s["id"], "judge": s["judge"], "text": t})
@@ -809,7 +889,7 @@ class Game:
         ws = snap(n) if n < len(moves) or os.path.isdir(snap(n)) else self.ws
         old = next((snap(k) for k in range(n - 1, -1, -1) if os.path.isdir(snap(k))), None)
         out = []
-        names, more = safe.names(ws), []
+        names, more = safe.names(ws, cut=True), []
         if self.own:  # a project can be large: send the files this game touched, and only the names of the others
             touched = {m["args"].get("file") for m in moves} | {want}
             show = [x for x in names if x in touched or not self._same(ws, x)][:40]
@@ -832,6 +912,7 @@ class Game:
         with self.lock:
             v = json.loads(json.dumps(self.s))
         h = self._hash()
+        v["book"] = book.best(self.s["problem"], book.position(self.milestones(h), self.s["clock"], self.s["moves"]), self.legal(h), self.s["backend"])[:3]
         v.update(mate_in=self.mate_in(h), legal=self.legal(h), milestones=self.milestones(h), title=self.problem["title"], own=self.own, protected=self.protected,
                  statement=self.problem["statement"], goal=self.problem.get("goal", ""), points=self.points, eval=v["moves"][-1].get("eval") if v["moves"] else 0)
         if v["eval"] is None:

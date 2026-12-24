@@ -119,8 +119,11 @@ def refuses(rules, piece, a, protected):
     """Why this move is not allowed, or None."""
     if piece in rules["off"]:
         return "your rules switch the %s off" % piece
-    if piece == "rook" and matches(os.path.normpath(a["file"]), protected):
-        return "%s is protected" % a["file"]
+    if piece == "rook":
+        parts = os.path.normpath(a["file"]).split(os.sep)
+        for i in range(1, len(parts) + 1):  # writing a/b would remove a protected file named a
+            if matches("/".join(parts[:i]), protected):
+                return "%s is protected" % "/".join(parts[:i])
     if piece == "queen":
         try:
             argv(rules, a["command"])

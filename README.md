@@ -39,8 +39,8 @@ Download the file for your system from the [newest release](https://github.com/t
 
 macOS and Android warn about apps that are not from their stores. `SHA256SUMS.txt` in the release lets you check that your file is the original.
 
-#### Ubuntu 24.04 and newer
-Ubuntu stops bubblewrap, which builds the locked folder, until you allow it once. In the AI-chess folder:
+#### Only on Ubuntu 24.04
+This version stops bubblewrap, which builds the locked folder, until you allow it once. Ubuntu 26.04 and Ubuntu inside Windows work without this step. In the AI-chess folder:
 
 ```bash
 sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor
@@ -89,12 +89,14 @@ python3 play.py --mock
 ## What you can do
 
 - **Three problems:** Titanic survivors, house prices, handwritten digits.
-- **Your own project:** say what you want to build or fix, from nothing, a folder or a Git link. An AI prepares the goal, a checklist and fitting rules, and you change what you like. You confirm the points at the end, download the changes, and can set the next goal from there. The original is never changed.
+- **Your own project:** say what you want to build or fix, from nothing, a folder or a Git link. An AI prepares the goal, a checklist and fitting rules, and you change what you like. You confirm the points at the end, download the changes, and can set the next goal from there. One benchmark game between computers can show first whether the goal is within reach. The original is never changed.
 - **Join in:** let a computer play, and take over at any move.
 - **Mix models:** a strong model can lead and small ones can do the work. Choose a model for every role.
 - **Readable instructions:** every piece has its own short text, like a CLAUDE.md. [Read them](aichess/prompts/) or change them in the game.
 - **Advanced rules:** switch pieces off, let pawns look but never touch, block commands, protect files, or add checks for the king.
 - **A teacher:** after the game it explains why each move was good or not, shows the better line, and answers your questions.
+- **An engine that learns from you:** every finished game improves its hints: which moves were clear, where you went back, and what you tell it at the end. This costs nothing extra and stays on your computer.
+- **Training:** let computers play many games with random models, with a limit on games, minutes and dollars. A page shows whether the engine's advice helps and which model does well in which role.
 - **Model health:** see tokens, calls, time and how full the AI's memory is, and get tips for using AI economically.
 - **Go back:** rewind to any move and try another line.
 - **Elo:** one scale for people and models, based on how well you steer and understand. Games with your own rules, models or code are unrated.

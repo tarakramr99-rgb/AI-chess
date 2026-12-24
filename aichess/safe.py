@@ -6,6 +6,8 @@ import contextlib
 import os
 import shutil
 import stat
+import subprocess
+import sys
 
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 SKIP = {".git", "__pycache__", "node_modules", ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".DS_Store"}
@@ -63,9 +65,17 @@ def text(ws, name, limit=2_000_000):
         return f.read(limit).decode("utf-8", "replace")
 
 
-def data(ws, name, limit=5_000_000):
+class TooMuch(ValueError):
+    pass
+
+
+def data(ws, name, limit=110_000_000):
+    """The whole file. A file that is too large is an error, never cut without a word."""
     with opened(ws, name) as f:
-        return f.read(limit)
+        out = f.read(limit + 1)
+    if len(out) > limit:
+        raise TooMuch("%s is larger than %d MB" % (name, limit // 1_000_000))
+    return out
 
 
 def mode(ws, name):
@@ -73,14 +83,21 @@ def mode(ws, name):
         return 0o755 if os.fstat(f.fileno()).st_mode & 0o100 else 0o644
 
 
-def names(ws, limit=5000):
-    """Normal files in the workspace and its folders, without caches and links."""
+MOST = 20_000  # files in a workspace
+
+
+def names(ws, limit=5 * MOST, cut=False):
+    """Normal files in the workspace and its folders, without caches and links. Too many is an error, unless `cut`."""
     out = []
 
     def walk(fd, before):
         for n in sorted(os.listdir(fd)):
-            if n in SKIP or len(out) >= limit:
+            if n in SKIP:
                 continue
+            if len(out) >= limit:
+                if cut:
+                    return
+                raise TooMuch("there are more than %d files" % limit)
             try:
                 st = os.stat(n, dir_fd=fd, follow_symlinks=False)
                 if stat.S_ISDIR(st.st_mode) and before.count("/") < 40:
@@ -130,6 +147,28 @@ def put(ws, name, content, mode=0o644, clear=False):
             f.write(content)
 
 
+def unlock(ws):
+    """Give back the right to read and change everything in ws, in case a command took it away. Only for when no command is running."""
+    def fix(p, folder):
+        st = os.lstat(p)
+        if stat.S_ISLNK(st.st_mode):
+            return
+        if getattr(st, "st_flags", 0):
+            os.chflags(p, 0)
+        need = 0o700 if folder else 0o600
+        if st.st_mode & need != need:
+            os.chmod(p, stat.S_IMODE(st.st_mode) | need)
+
+    ws = os.path.realpath(ws)
+    if sys.platform == "darwin":
+        subprocess.run(["/bin/chmod", "-R", "-P", "-N", ws], capture_output=True, timeout=60)
+    fix(ws, True)
+    for d, folders, files in os.walk(ws):  # from the top down, so that every folder is open before it is read
+        for n in folders + files:
+            with contextlib.suppress(OSError):
+                fix(os.path.join(d, n), n in folders)
+
+
 def remove(ws, name):
     with _at(ws, name) as (fd, last):
         os.unlink(last, dir_fd=fd)
@@ -138,7 +177,7 @@ def remove(ws, name):
 def copy(ws, to):
     """Copy the normal files of a game folder to a new folder. Links, pipes and caches stay behind."""
     os.makedirs(to)
-    for n in names(ws, 50_000):
+    for n in names(ws):
         try:
             f = opened(ws, n)
         except (OSError, ValueError):
