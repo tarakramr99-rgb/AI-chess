@@ -134,6 +134,7 @@ So it separates careless from careful players. One game each cannot rank the two
 **Ways out, a public board and a demo for Create**
 - **End or restart** works on any stuck game, even when the AI hangs. White can no longer repeat the same move for ever.
 - The Elo now counts events: catching a mistake adds points; failed final runs, going back and hints cost some. One game counts once, whatever its branches.
+- Four short videos with several live game screens at once: a trailer, how to play, how to create, and Android. Together they take less than three minutes.
 - A public leaderboard that costs nothing: GitHub runs every program again and works out the Elo. What it can't prove is written on it.
 - Create has its own demo: a real game that Claude Haiku played in every role, from the rules to the finished changes.
 - Setup has a menu with all models of a service, a folder for finished programs, and a clear **Opt in** and **Opt out**. The collector is online.
