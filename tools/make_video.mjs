@@ -1,4 +1,4 @@
-// Record the three videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto|phone]   (phone needs python3 phone/build.py first)
+// Record the three videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto|phone|gif]   (phone needs python3 phone/build.py first)
 // Needs Chrome and ffmpeg. Everything seen is the real page; music and sounds are made here, so nothing needs a licence.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), KIND = process.argv[2] || 'promo';
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = { promo: 8871, howto: 8872, phone: 8873 }[KIND], PHONE = KIND == 'phone';
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = { promo: 8871, howto: 8872, phone: 8873, gif: 8874 }[KIND], PHONE = KIND == 'phone';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = spawn('python3', PHONE ? ['-m', 'http.server', PORT, '--bind', '127.0.0.1'] : ['play.py', '--mock', '--no-browser', '--port', PORT], { cwd: PHONE ? ROOT + '/dist/phone' : ROOT, stdio: 'ignore', env: { ...process.env, AICHESS_DATA: TMP + '/data', AICHESS_CONFIG: TMP + '/settings.json' } });
@@ -28,17 +28,18 @@ ws.onmessage = (e) => {
 };
 const ev = async (expression) => { const r = await cmd('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description); return r.result.value; };
 
-await cmd('Page.enable');
+await cmd('Page.enable'); await cmd('Page.setBypassCSP', { enabled: true }); // for the pictures inside the trailer
 await cmd('Emulation.setDeviceMetricsOverride', PHONE ? { width: 400, height: 800, deviceScaleFactor: 0, mobile: true } : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 for (let i = 0; i < 40; i++) { try { await fetch(`http://localhost:${PORT}/`); break; } catch { await wait(250); } }
 await cmd('Page.navigate', { url: `http://localhost:${PORT}/` });
 await wait(1000);
 if (PHONE) { for (let i = 0; i < 100 && !(await ev("!!document.querySelector('[data-practice]')")); i++) await wait(200); }
+for (let i = 0; i < 100 && !(await ev("typeof Fun == 'object' && typeof Demo == 'object' && !!document.querySelector('#page h1')")); i++) await wait(200);
 // a stage for title cards on top of the real page, a list of every sound, and faster demo games
 await ev(`(() => {
   window.heard = []; const play = Fun.play; Fun.play = (n) => heard.push([n, Date.now() / 1000]);
   const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!String(u).endsWith('demo.json')) return r;
-    const j = await r.json(); for (const g of Object.values(j)) for (const f of g.frames) f.ms = Math.max(1500, f.ms * ${KIND == 'promo' ? .56 : .75}); return new Response(JSON.stringify(j)); };
+    const j = await r.json(); for (const g of Object.values(j)) for (const f of g.frames) f.ms = Math.max(1500, f.ms * ${KIND == 'gif' ? .56 : .75}); return new Response(JSON.stringify(j)); };
   const c = document.createElement('style'); c.textContent = \`
     #demobar{display:none!important}#card{position:fixed;inset:0;z-index:99;background:radial-gradient(circle at 50% 35%,#3b3833,#1e1c1a);display:grid;place-content:center;justify-items:center;text-align:center;gap:18px;transition:opacity .45s;padding:40px}
     #card.off{opacity:0;pointer-events:none}#card h1{font-size:62px;line-height:1.1}#card h2{font-size:42px;max-width:21em;line-height:1.25}#card p{font-size:26px;color:#cfcac2;max-width:34em;line-height:1.45}#card b{color:#f0c04a}
@@ -58,26 +59,73 @@ const click = async (sel, ms = 900) => { await ev(`document.querySelector(${JSON
 const type = async (sel, text) => { for (let i = 1; i <= text.length; i++) { await ev(`$('${sel}').value = ${JSON.stringify(text.slice(0, i))}`); await wait(45); } };
 const demo = async (kind, until, more = 0) => { await ev(`Demo.play('${kind}')`); await clear(); while (!(await ev(until))) await wait(120); await wait(more); };
 const over = "!$('over').hidden";
+if (KIND == 'promo') { // the big words, the camera, the cuts, and what the scenes need
+  await ev(`(() => { document.querySelectorAll('#looks').forEach((x) => (x.style.visibility = 'hidden')); const play = Fun.play; Fun.play = (n) => window.mute || play(n);
+    const c = document.createElement('style'); c.textContent = \`body{overflow:hidden}#top{position:relative;z-index:50}.elo2{display:grid;justify-items:center;margin-top:-150px}.elo2 strong{font-size:190px;line-height:1;font-weight:900;color:#fff}.elo2 span{font-size:36px;font-weight:800;color:#f7c948}#caption{display:none!important}#game,#page{transition:transform .9s cubic-bezier(.2,.8,.2,1);transform-origin:0 0}
+    #big{position:fixed;inset:auto 0 0;z-index:101;padding:120px 40px 34px;text-align:center;background:linear-gradient(#0000,#000d 55%);pointer-events:none;transition:opacity .2s}#big.none{opacity:0}
+    #big div{font-size:92px;line-height:1;font-weight:900;letter-spacing:-2px;color:#fff;-webkit-text-stroke:10px #17150f;paint-order:stroke fill}#big span{display:inline-block;margin:0 12px;animation:slam .38s both cubic-bezier(.2,1.6,.4,1)}#big .hot{color:#f7c948;transform-origin:50% 80%}#big p{font-size:30px;font-weight:700;color:#fff;margin-top:14px;animation:rise .4s .55s both}
+    @keyframes slam{from{transform:scale(2.6) rotate(-6deg);opacity:0}}@keyframes rise{from{transform:translateY(24px);opacity:0}}
+    #wipe{position:fixed;inset:-10%;z-index:102;pointer-events:none;background:linear-gradient(100deg,#5d8f33 0 48%,#f0c04a 48% 56%,#fff 56% 58%,#0000 58%);transform:translateX(-130%)}#wipe.go{animation:wipe .62s linear}@keyframes wipe{40%,52%{transform:translateX(38%)}to{transform:translateX(170%)}}
+    #title{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;background:repeating-conic-gradient(from 0deg at 50% 44%,#35512255 0 12deg,#0000 0 24deg),radial-gradient(#4a5b36,#1b1d15)}#title:empty{display:none}#title h1{font-size:128px;font-weight:900;letter-spacing:-4px;line-height:1;color:#fff;animation:slam .5s .9s both cubic-bezier(.2,1.6,.4,1)}#title p{font-size:34px;font-weight:700;color:#f7c948;animation:rise .5s 1.5s both}#title code{font:26px ui-monospace,Menlo,monospace;color:#fff;animation:rise .5s 2s both}
+    #title .party{display:flex;gap:8px}#title .party svg{width:130px;height:130px;animation:hop .5s both cubic-bezier(.2,1.5,.4,1)}.both{position:relative;width:1000px;height:560px;margin-top:-110px}.both img{position:absolute;border-radius:14px;box-shadow:0 20px 60px #000a;animation:rise .5s both}.both .pc{left:0;top:40px;width:780px;border:10px solid #111}.both .ph{right:30px;top:20px;height:500px;border:9px solid #111;border-radius:30px;animation-delay:.25s}
+    .ais{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;width:900px;margin-top:-190px}.ais b{font-size:44px;background:#fff;color:#22251b;border-radius:16px;padding:14px 30px;animation:slam .4s both cubic-bezier(.2,1.6,.4,1)}.ais b:nth-child(2){animation-delay:.25s}.ais b:nth-child(3){animation-delay:.5s}.ais b:nth-child(4){animation-delay:.75s}.ais b:nth-child(5){animation-delay:1s;background:#f7c948}\`; document.head.append(c);
+    for (const id of ['big', 'wipe', 'title']) { const x = document.createElement('div'); x.id = id; document.body.append(x); }
+    window.big = (t, s) => { const B = $('big'); B.className = t ? '' : 'none'; if (t) B.innerHTML = '<div>' + t.replace(/\\*(.+?)\\*/g, (_, w) => w.split(' ').map((x) => '^' + x).join(' ')).split(' ').map((w, i) => '<span class="' + (w[0] == '^' ? 'hot' : '') + '" style="animation-delay:' + i * .13 + 's">' + w.replace('^', '') + '</span>').join('') + '</div>' + (s ? '<p>' + s + '</p>' : ''); };
+    window.wipe = () => { const w = $('wipe'); w.className = ''; void w.offsetWidth; w.className = 'go'; };
+    window.title = (h) => { $('title').innerHTML = h.replace('PARTY', party()); };
+    window.zoom = (q, k, y) => { for (const id of ['game', 'page']) { const G = $(id); if (G.hidden) continue; if (!q || k == 1) { G.style.transform = ''; continue; }
+      const old = G.style.transform; G.style.transition = 'none'; G.style.transform = 'none'; const r = document.querySelector(q).getBoundingClientRect(), g = G.getBoundingClientRect(); G.style.transform = old; void G.offsetWidth; G.style.transition = '';
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2; let x = innerWidth / 2 - g.left - (cx - g.left) * k, yy = y ? innerHeight * y - g.top - (cy - g.top) * k : 66 - g.top - (r.top - g.top) * k; x = Math.max(innerWidth - g.left - (innerWidth - g.left) * k, Math.min(0, x)); G.style.transform = 'translate(' + x + 'px,' + Math.min(0, yy) + 'px) scale(' + k + ')'; } };
+  })()`);
+  // a finished practice game with a review and a lesson (practice mode: fixed answers, no AI)
+  await ev(`(async () => { window.mute = true; await start(); $('name').value = 'You'; document.querySelector('#new').click(); })()`);
+  for (let i = 0; i < 200; i++) {
+    const st = await ev('s?.status'); if (/mate$|^error$/.test(st)) break;
+    if (st && !(await ev('busy'))) await ev(st == 'awaiting_answer' ? "document.querySelector('.opts button').click(); document.querySelector('[data-ans]').click()" : `document.querySelector('${st == 'awaiting_approval' ? '[data-ok="1"]' : '[data-r=clear]'}')?.click()`);
+    await wait(120);
+  }
+  await ev("api('/api/recap', { id: s.id, text: 'It learns from the training passengers and guesses who survived.' }).then(show)");
+  for (let i = 0; i < 60 && !(await ev('!!s.result?.review')); i++) await wait(200);
+  await ev("api('/api/teach', { id: s.id }).then((x) => { window.done = x; Object.assign(x.lesson, { best_line: [{ piece: 'pawn', what: 'Ask what matters most.', why: 'Now the goal is clear.' }, { piece: 'bishop', what: 'Read the first passengers.', why: 'You see which facts you have.' }, { piece: 'rook', what: 'Write one simple rule.', why: 'It is easy to check.' }, { piece: 'queen', what: 'Run it once.', why: 'You find mistakes early.' }, { piece: 'king', what: 'Final run.', why: 'Every check passes.' }], ideas: [{ name: 'Test early', simply: 'Taste the soup before you serve it.' }] }); show(x); })");
+  // the same game on a computer and on a phone, for one scene
+  await ev("window.shots = []; (async () => { await Demo.play('win'); Demo.press('pause'); for (let i = 0; i < 3; i++) Demo.press('skip'); $('demobar').style.visibility = 'hidden'; })()"); await wait(1800);
+  const snap = async (w, h, mobile) => { await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile }); await wait(500); const d = (await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 90 })).data; await ev(`shots.push('data:image/jpeg;base64,${d}')`); };
+  await ev("$('card').className = 'off'"); await wait(600);
+  await snap(1280, 720, false); await snap(390, 780, true); await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await ev("Demo.stop(); $('card').className = 'off'; heard.length = 0; window.mute = false"); await wait(400);
+}
 
 await cmd('Page.startScreencast', { format: 'jpeg', quality: 88, everyNthFrame: 1 });
 const t0 = Date.now() / 1000;
 let gif = [0, 0];
-if (KIND == 'promo') {
-  await card('PARTY<h1>AI-chess</h1><p>The game that makes AI coding understandable</p>', 3600, 'move');
-  await card('<h2>The white king has vanished.</h2><p>An AI searches for him by solving a coding problem, one chess move at a time.</p>', 3600, 'ask');
-  await card('<h2>It asks. You decide.</h2><p>You need no coding experience.</p>', 2600, 'allow');
-  gif[0] = Date.now() / 1000 - t0 + .6;
-  await demo('comeback', over, 4200);
-  gif[1] = Date.now() / 1000 - t0;
-  await card('<h2>Sometimes the king stays hidden.</h2><p>Three repairs. Then it is stalemate, and nobody loses.</p>', 3000, 'fail');
-  await ev("Demo.play('stalemate')");
-  await ev("$('card').className = ''");
-  for (let i = 0; i < 9; i++) { await ev("Demo.press('skip')"); }
-  await clear();
-  while (!(await ev(over))) await wait(150);
-  await wait(3200);
-  await card('<h2>Three ways in</h2><p><b>Play</b> with safe standard rules.<br><b>Watch</b> demos, or a computer play.<br><b>Create</b> your own: say what you want to build.</p>', 4600, 'move');
-  await card('PARTY<h1>Find the king.</h1><p>Mac, Linux, Windows and Android. Free and open source.</p><code>github.com/tarakramr99-rgb/AI-chess</code>', 5200, 'win');
+if (KIND == 'gif') {
+  gif[0] = .6; await demo('comeback', over, 4200); gif[1] = Date.now() / 1000 - t0;
+} else if (KIND == 'promo') {
+  // Cut to the music: 120 beats a minute, so a new scene starts on a bar of two seconds.
+  const at = (s) => wait(Math.max(0, (t0 + s) * 1000 - Date.now()));
+  const big = (text, small = '') => ev(`big(${JSON.stringify(text)}, ${JSON.stringify(small)})`), zoom = (sel, k, y = .4) => ev(`zoom(${JSON.stringify(sel)}, ${k}, ${y})`);
+  const cut = async (s, make) => { await at(s - .22); await ev('wipe()'); await at(s); await make(); };
+  const skip = (n = 1) => ev(`for (let i = 0; i < ${n}; i++) Demo.press('skip')`), hold = (kind, n) => ev(`(async () => { window.mute = true; await Demo.play('${kind}'); Demo.press('pause'); for (let i = 0; i < ${n}; i++) Demo.press('skip'); window.mute = false; })()`);
+  await ev("title('PARTY<h1>AI-CHESS</h1><p>The coding game where you call the shots</p>')");
+  await cut(4, async () => { await hold('win', 0); await ev("title('')"); await big('THE KING IS *MISSING*'); });
+  await cut(8, async () => { await skip(); await zoom('#turn', 1.4, 0); await big('*ANSWER* THE PAWN', 'Say what you want in your own words'); });
+  await at(10.5); await ev("document.querySelector('#turn [data-opt]').classList.add('aim')");
+  await cut(12, async () => { await skip(); await zoom('#side .group', 1.35, .4); await big('WATCH IT *CODE*', 'Every move explained simply'); });
+  await at(13); await skip();
+  await cut(16, async () => { await skip(); await zoom('#turn', 1.5, 0); await big('*YOU* DECIDE', 'Nothing runs without your OK'); });
+  await at(18.5); await ev("document.querySelector('#turn [data-ok=\"1\"]').classList.add('aim')");
+  await cut(20, async () => { await hold('comeback', 5); await zoom('', 1); await skip(); await ev("Fun.play('fail')"); await big('NO KING? *FIX IT!*', 'Three repairs to turn it around'); });
+  await cut(24, async () => { await hold('comeback', 10); await zoom('#game', 1); await skip(); });
+  await at(25); await big('*CHECKMATE!*');
+  await cut(28, async () => { await hold('win', 8); await ev("$('over').style.display = 'none'; Layout.open('list')"); await zoom('#side .group', 1.35, .35); await big('CHECK YOUR *SCORE*', 'Every move gets a grade'); });
+  await cut(30, async () => { await ev(`title('<div class="elo2"><strong id="up">600</strong><span>YOUR ELO</span></div>'); { const a = Date.now(), f = () => { const k = Math.min(1, (Date.now() - a) / 1100); $('up') && ($('up').textContent = Math.round(600 + 48 * k)); if (k < 1) requestAnimationFrame(f); }; f(); }`); await big('*GROW* YOUR ELO', 'The better you understand, the higher it goes'); });
+  await cut(32, async () => { await ev("title(''); Demo.stop(); show(window.done); $('turn').style.minHeight = '600px'; $('turn').querySelector('.line').previousElementSibling.scrollIntoView({ block: 'start' })"); await zoom('#turn', 1.3, 0); await big('*LEARN* TO GROW', 'A teacher for every game'); });
+  await cut(36, async () => { await ev("$('turn').style.minHeight = ''; own()"); await wait(120); await ev("$('wish').scrollIntoView({ block: 'center' })"); await zoom('#wish', 1.5, .35); await big('BUILD YOUR *OWN*', 'Say what you want to make'); });
+  await type('wish', 'A small to-do list for the terminal');
+  await cut(40, async () => { await zoom('', 1); await ev("title('<div class=\"both\"><img class=\"pc\" src=\"' + shots[0] + '\"><img class=\"ph\" src=\"' + shots[1] + '\"></div>')"); await big('PLAY *ANYWHERE*', 'Mac, Windows, Linux and Android'); });
+  await cut(44, async () => { await big(''); await ev("title('<div class=\"ais\"><b>Claude</b><b>GPT</b><b>Gemini</b><b>Codex</b><b>Your own model</b></div>')"); await big('BRING YOUR *AI*', 'Or practise free, without any AI'); });
+  await cut(48, async () => { await big(''); await ev("title('PARTY<h1>YOUR MOVE.</h1><p>Free and open source</p><code>github.com/tarakramr99-rgb/AI-chess</code>'); Fun.play('win')"); });
+  await at(54);
 } else if (PHONE) {
   await card('PARTY<h1>AI-chess on Android</h1><p>The whole game in your pocket. No computer needed.</p>', 3400, 'move');
   await card('<span class="num">1</span><h2>Install</h2><p>Open the .apk file from the newest release and allow the installation.</p><code>github.com/tarakramr99-rgb/AI-chess</code>', 4600, 'move');
@@ -130,7 +178,7 @@ const end = Date.now() / 1000;
 await cmd('Page.stopScreencast');
 // a still picture with a play button, for the README
 await card(PHONE ? 'PARTY<h1>▶ On Android</h1><p>Install and play</p>' : KIND == 'promo' ? 'PARTY<h1>▶ Trailer</h1><p>1 minute, with sound</p>' : 'PARTY<h1>▶ How to play</h1><p>Install it, connect an AI, find the king</p>', 1500);
-fs.writeFileSync(path.join(ROOT, 'docs', KIND + '.jpg'), Buffer.from((await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64'));
+if (KIND != 'gif') fs.writeFileSync(path.join(ROOT, 'docs', KIND + '.jpg'), Buffer.from((await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64'));
 const heard = (await ev('heard')).map(([n, t]) => [n, t - t0]);
 
 // the sound track: a quiet little tune, and every sound of the game at its moment
@@ -139,10 +187,26 @@ const wav = await ev(`(async () => {
   const fake = new Proxy(ctx, { get: (o, k) => k == 'currentTime' ? now : k == 'state' ? 'running' : typeof o[k] == 'function' ? o[k].bind(o) : o[k] });
   const F = ((window) => { ${fs.readFileSync(ROOT + '/web/fun.js', 'utf8')}; return Fun; })({ AudioContext: function () { return fake; } });
   for (const [n, t] of ${JSON.stringify(heard)}) { now = Math.max(0, t); F.play(n); }
-  const beat = 60 / 104, music = ctx.createGain(); music.connect(ctx.destination); music.gain.setValueAtTime(.55, 0); music.gain.setValueAtTime(.55, Math.max(0, seconds - 2.5)); music.gain.linearRampToValueAtTime(0, seconds);
+  const beat = ${KIND == 'promo'} ? .5 : 60 / 104, music = ctx.createGain(); music.connect(ctx.destination); music.gain.setValueAtTime(.55, 0); music.gain.setValueAtTime(.55, Math.max(0, seconds - 2.5)); music.gain.linearRampToValueAtTime(0, seconds);
   const note = (f, t, len, vol, type) => { if (t + len > seconds) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0005, t + len); o.connect(g).connect(music); o.start(t); o.stop(t + len); };
   const chords = [[262, 330, 392], [220, 262, 330], [175, 220, 262], [196, 247, 294]], tune = [2, 0, 1, 2, 1, 0, 2, 1];
-  for (let b = 0; b * beat < seconds; b++) { const c = chords[(b >> 2) % 4], t = b * beat;
+  if (${KIND == 'promo'}) { // the jingle: drums, bass, chords and a tune that sticks
+    music.gain.cancelScheduledValues(0); music.gain.setValueAtTime(.8, 0); music.gain.setValueAtTime(.8, seconds - 1.2); music.gain.linearRampToValueAtTime(0, seconds);
+    const hz = (n) => 440 * 2 ** ((n - 69) / 12), hiss = ctx.createBuffer(1, 32000, 32000), h = hiss.getChannelData(0); for (let i = 0; i < h.length; i++) h[i] = Math.random() * 2 - 1;
+    const noise = (t, len, vol, f, type = 'highpass', to = f) => { if (t + len > seconds) return; const x = ctx.createBufferSource(), q = ctx.createBiquadFilter(), g = ctx.createGain(); x.buffer = hiss; x.loop = true; q.type = type; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(to > f ? .001 : vol, t); g.gain.exponentialRampToValueAtTime(to > f ? vol : .001, t + len); x.connect(q).connect(g).connect(music); x.start(t); x.stop(t + len); };
+    const kick = (t) => { if (t + .3 > seconds) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .13); g.gain.setValueAtTime(.55, t); g.gain.exponentialRampToValueAtTime(.001, t + .28); o.connect(g).connect(music); o.start(t); o.stop(t + .3); };
+    const roots = [48, 55, 57, 53], third = [4, 4, 3, 4], hook = [[0, 76], [.5, 79], [1, 84], [2, 83], [2.5, 79], [3, 74], [4, 76], [4.5, 79], [5, 83], [6, 81], [7, 79], [8, 72], [8.5, 76], [9, 81], [10, 79], [10.5, 76], [11, 74], [12, 77], [12.5, 81], [13, 84], [14, 83], [14.5, 81], [15, 79]];
+    for (let bar = 0; bar * 2 < seconds; bar++) { const T = bar * 2, k = bar % 4, r = roots[k], quiet = bar < 2 || bar == 10 || bar == 11, last = bar >= 26;
+      if (last) { if (bar == 26) for (const n of [48, 60, 64, 67, 72]) note(hz(n), T, 1.9, .1, 'triangle'); continue; }
+      for (const n of [r + 12, r + 12 + third[k], r + 19]) { note(hz(n), T, quiet ? 1.9 : .35, .045, 'triangle'); if (!quiet) for (const x of [.75, 1.5]) note(hz(n), T + x, .3, .04, 'triangle'); }
+      for (let e = 0; e < 8; e++) { if (!quiet) { note(hz(r - 12 + (e % 4 == 3 ? 12 : 0)), T + e * .25, .22, .15, 'triangle'); noise(T + e * .25, .05, e % 2 ? .07 : .035, 7000); } }
+      if (!quiet) { for (const x of [0, .5, 1, 1.5]) kick(T + x); for (const x of [.5, 1.5]) noise(T + x, .16, .2, 1400); } else kick(T);
+    }
+    for (let from = 4; from < 52; from += 8) for (const [b, n] of hook) { const t = from + b * .5; if (t >= 20 && t < 24 || t >= 52) continue; note(hz(n), t, .42, .075, 'square'); note(hz(n + 12), t, .3, .03, 'sine'); }
+    [60, 64, 67, 72, 76, 79].forEach((n, i) => note(hz(n), .2 + i * .12, 1.2, .08, 'triangle'));
+    for (const t of [2, 22, 46]) noise(t, 2, .14, 300, 'bandpass', 6000);
+    for (const t of [4, 24, 48]) noise(t, 1.4, .16, 3000);
+  } else for (let b = 0; b * beat < seconds; b++) { const c = chords[(b >> 2) % 4], t = b * beat;
     if (b % 4 == 0) note(c[0] / 2, t, beat * 3.6, .13, 'triangle');
     note(c[b % 3] * 2, t, .5, .05, 'triangle'); note(c[(b + 1) % 3] * 2, t + beat / 2, .4, .035, 'triangle');
     if (b % 32 > 15 && b % 2 == 0) note(c[tune[(b >> 1) % 8]] * 4, t, .8, .028, 'sine'); }
@@ -154,10 +218,11 @@ fs.writeFileSync(TMP + '/sound.raw', Buffer.from(wav, 'base64'));
 ws.close(); chrome.kill(); game.kill();
 const used = frames.map(([f, t]) => [f, Math.max(0, t - t0)]);
 fs.writeFileSync(TMP + '/list.txt', used.map(([f, t], i) => `file '${f}'\nduration ${Math.max(.001, (used[i + 1]?.[1] ?? end - t0) - (i ? t : 0)).toFixed(4)}`).join('\n') + `\nfile '${used.at(-1)[0]}'\n`);
-const out = path.join(ROOT, 'docs', KIND + '.mp4'), ff = (...a) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a]);
-ff('-f', 'concat', '-safe', '0', '-i', TMP + '/list.txt', '-f', 's16le', '-ar', '32000', '-ac', '1', '-i', TMP + '/sound.raw', '-vf', 'fps=24,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-c:a', 'aac', '-b:a', '96k', '-shortest', '-movflags', '+faststart', out);
-if (KIND == 'promo') ff('-ss', gif[0].toFixed(2), '-to', gif[1].toFixed(2), '-i', out, '-vf', 'fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=80[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', path.join(ROOT, 'docs', 'demo.gif'));
+const out = KIND == 'gif' ? TMP + '/gif.mp4' : path.join(ROOT, 'docs', KIND + '.mp4'), ff = (...a) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a]);
+ff('-f', 'concat', '-safe', '0', '-i', TMP + '/list.txt', '-f', 's16le', '-ar', '32000', '-ac', '1', '-i', TMP + '/sound.raw', '-vf', `fps=${KIND == 'promo' ? 30 : 24},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', ...(KIND == 'promo' ? ['-af', 'loudnorm=I=-15:TP=-1.5'] : []), '-c:a', 'aac', '-ar', '44100', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out);
+if (KIND == 'gif') ff('-ss', gif[0].toFixed(2), '-to', gif[1].toFixed(2), '-i', out, '-vf', 'fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=80[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', path.join(ROOT, 'docs', 'demo.gif'));
+const mb = (fs.statSync(KIND == 'gif' ? path.join(ROOT, 'docs', 'demo.gif') : out).size / 1e6).toFixed(1);
 await wait(500);
 fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 });
-console.log(KIND, (end - t0).toFixed(1) + ' s,', heard.length, 'sounds,', (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');
+console.log(KIND, (end - t0).toFixed(1) + ' s,', heard.length, 'sounds,', mb + ' MB');
 process.exit();

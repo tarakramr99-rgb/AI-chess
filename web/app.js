@@ -64,7 +64,7 @@ async function reopen(to) {
 }
 addEventListener('popstate', (e) => { if (e.state?.key) reopen(e.state).catch(fail); });
 function page(html, where, name, arg) {
-  goTo(name, arg); visit++; clearTimeout(timer); Demo.stop(); s = null; filesKey = ''; closeOver(); $('game').hidden = true; $('page').hidden = false; $('page').innerHTML = html; $('where').textContent = where; fail(''); scrollTo(0, 0);
+  goTo(name, arg); visit++; clearTimeout(timer); Demo.stop(); s = null; filesKey = ''; closeOver(); $('game').hidden = $('looks').hidden = true; $('page').hidden = false; $('page').innerHTML = html; $('where').textContent = where; fail(''); scrollTo(0, 0);
 }
 const pieceList = () => `<div class="pieces">${Object.keys(ABOUT).map((p) => `${icon(p)}<div><strong>${p[0].toUpperCase() + p.slice(1)}</strong> ${ABOUT[p]}</div>`).join('')}</div>`;
 const MODES = { me: ['pawn', 'Play', 'Safe standard rules. Just start.'], pc: ['knight', 'Watch', 'See demos, or a computer play.'], make: ['rook', 'Create', 'Your own code, rules and models.'] };
@@ -360,7 +360,7 @@ function board() {
     for (let y = 4; y < 8; y++) h += `<i class="fog" data-y="${y}" style="width:100%;top:${(7 - y) * 12.5}%"></i>`;
     B.innerHTML = h + `<div id="q">${'<span>?</span>'.repeat(8)}</div>`; els = {};
   }
-  $('stages').innerHTML = STAGES.map(([n, x], i) => `<li class="${i < stage || s.status == 'checkmate' && !sel ? 'done' : i == stage ? 'now' : ''}"><b>${n}</b>${s.own && i == 1 ? 'Know the code' : s.own && i == 2 ? 'Change the code' : x}</li>`).join('');
+  $('stages').innerHTML = STAGES.map(([n, x], i) => `<li title="${n}: ${s.own && i == 1 ? 'Know the code' : s.own && i == 2 ? 'Change the code' : x}" class="${i < stage || s.status == 'checkmate' && !sel ? 'done' : i == stage ? 'now' : ''}"><b>${n}</b><span>${s.own && i == 1 ? 'Know the code' : s.own && i == 2 ? 'Change the code' : x}</span></li>`).join('');
   const won = s.status == 'checkmate' && upto == s.moves.length, prog = won ? 4 : moves.at(-1)?.progress ?? moves.at(-2)?.progress ?? 0;
   B.querySelectorAll('.fog').forEach((f) => f.classList.toggle('off', f.dataset.y - 4 < prog || f.dataset.y == 7 && moves.some((m) => m.piece == 'king' && m.exit)));
   const ids = new Set(c.map((q) => q.id));
@@ -486,7 +486,7 @@ function engine() {
   ${hint && a ? `<ol>${a.best_moves.map((b) => `<li><strong>${esc(b.piece)}</strong>: ${esc(b.idea)} <span class="dim">${esc(b.why)}</span></li>`).join('')}</ol>${s.book?.length ? `<p class="dim">From earlier games in this position: ${s.book.map((x) => `${x.piece}${x.won == null ? '' : ` found the king in ${x.won}% of ${x.games}`}`).join(', ')}.</p>` : ''}` : a && !over && !sel && s.judge == 'human' ? '<button id="hint">Show the best next moves</button> <span class="dim">costs a little Elo</span>' : ''}`;
 }
 const canDictate = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-const note = (l, r = 2) => `<label>${l}<textarea id="note" rows="${r}"></textarea></label>`, mic = window.PHONE && !canDictate ? '' : '<button data-mic>Dictate</button>';
+const note = (l, r = 1) => `<label>${l}<textarea id="note" rows="${r}"></textarea></label>`, mic = window.PHONE && !canDictate ? '' : '<button data-mic class="mic" title="Dictate" aria-label="Dictate"><svg class="ln" viewBox="0 0 32 32" aria-hidden="true"><rect x="12" y="4" width="8" height="15" rx="4"/><path d="M7 15a9 9 0 0 0 18 0M16 24v4"/></svg></button>';
 const more = () => s.demo ? '' : `<p><a href="/api/transcript?id=${s.id}" target="_blank">Transcript</a>${s.own ? ` · <a href="/api/patch?id=${s.id}" download="ai-chess-${s.id}.patch">Download the changes</a><br><span class="dim">In your project folder, run: git apply --directory="$(git rev-parse --show-prefix)" ~/Downloads/ai-chess-${s.id}.patch</span>` : ''}${s.result && s.backend == 'live' && !s.own ? ` · <a href="/api/export?id=${s.id}" download="ai-chess-${s.id}.json">Download this game to share</a><br><span class="dim">Your name is left out, but everything you typed is included.</span>` : ''}</p>`;
 function review(r) {
   const P = r.parts, pc = (x) => Math.round(x * 100) + '%', me = s.judge == 'human';
@@ -517,7 +517,7 @@ function turn() {
   else if (st == 'error') T.innerHTML = `<h2>The game paused</h2><p>${esc(s.error)}</p><div class="row"><button class="go" data-p="/api/retry">Try again</button><button data-go="setup">Check the setup</button></div>`;
   else if (st == 'awaiting_answer') T.innerHTML = `${head(m, 'A pawn asks you')}<p class="ask">${esc(m.args.question)}</p><p>${esc(m.explanation)}</p><p class="dim">${esc(m.args.why_it_matters)}</p><div class="opts">${m.args.options.map((o) => `<button data-opt="${esc(o)}">${esc(o)}</button>`).join('')}</div>${note('Your answer')}<div class="row"><button class="go" data-ans>Send answer</button><button data-conf>I don't understand the question</button>${mic}</div>`;
   else if (st == 'awaiting_approval') T.innerHTML = `${head(m, m.piece == 'king' ? (m.points ? 'Did we reach your goal?' : 'Ready for the final run?') : m.piece == 'queen' ? 'The queen asks to run a command' : `The ${m.piece} asks for your OK`)}<p>${esc(m.explanation)}</p>${m.piece == 'king' ? '' : `<pre class="cmd">${esc(m.piece == 'queen' ? m.args.command : typed(m) + (m.piece == 'rook' ? (m.args.old ? '\n\nReplace:\n' + m.args.old + '\n\nWith:' : '\n') + '\n' + m.args.text : ''))}</pre>`}${m.points ? `<fieldset class="points"><legend>Tick what is reached</legend>${m.points.map((p, i) => `<label class="ck"><input type="checkbox" data-met="${i}"><span>${esc(p.text)}${p.reached == null ? '' : `<small class="${p.reached ? 'ok' : 'bad'}">Engine: ${p.reached ? 'looks reached' : 'not yet'}. ${esc(p.evidence)}</small>`}</span></label>`).join('')}</fieldset>` : ''}<p class="dim">Expected: ${esc(m.expected)}</p>${note('Note to White (optional)')}<div class="row"><button class="go" data-ok="1">${m.piece == 'king' ? 'Go for checkmate' : m.piece == 'queen' ? 'Run it' : 'Allow it'}</button><button class="no" data-ok="">${m.piece == 'king' ? 'Not yet' : m.piece == 'queen' ? "Don't run it" : "Don't allow it"}</button>${mic}</div>`;
-  else if (st == 'awaiting_rating') T.innerHTML = `${head(m, `The ${m.piece} ${m.piece == 'queen' ? 'ran a command' : DOES[m.piece]}`)}<p>${esc(m.explanation)}</p><p class="dim">Why now: ${esc(m.why)}</p>${note('Tell White something (optional)')}<label>Next piece<select id="next"><option value="">White chooses</option>${s.legal.map((p) => `<option value="${p}">${p}: ${DOES[p]}</option>`).join('')}</select></label><div class="row"><button class="go" data-r="clear">Clear, go on</button><button data-r="unclear">Explain it more simply</button><button class="no" data-r="not_wanted">Not what I wanted</button>${mic}</div>`;
+  else if (st == 'awaiting_rating') T.innerHTML = `${head(m, `The ${m.piece} ${m.piece == 'queen' ? 'ran a command' : DOES[m.piece]}`)}<p>${esc(m.explanation)}</p><p class="dim">Why now: ${esc(m.why)}</p><div class="duo">${note('Note to White')}<label>Next piece<select id="next"><option value="">White chooses</option>${s.legal.map((p) => `<option value="${p}">${p}: ${DOES[p]}</option>`).join('')}</select></label></div><div class="row"><button class="go" data-r="clear">Clear, go on</button><button data-r="unclear">Explain it more simply</button><button class="no" data-r="not_wanted">Not what I wanted</button>${mic}</div>`;
   else T.innerHTML = `${head({ piece: 'king' }, st == 'checkmate' ? 'Checkmate: the king is found' : 'Stalemate: no repairs left')}<p>${st == 'checkmate' ? s.own ? 'Your goal is reached.' : 'The program runs and passes every check.' : 'The last run still failed. You can go back and try another line.'} Clear moves: ${Math.round(r.clarity * 100)}%. Steps: ${r.steps}.</p>${r.rewind_to != null ? `<p>The position was healthiest after move ${r.rewind_to}.</p><div class="row"><button data-rw="${r.rewind_to}">Rewind to move ${r.rewind_to}</button></div>` : ''}${review(r)}${s.recap != null && (r.review || r.review_error || !s.recap) ? tellEngine() + lesson() + askTeacher() : ''}${thrift(r)}${home?.setup.sharing.available && !s.own && !home.setup.sharing.asked && r.parts ? sharing(home.setup.sharing) : ''}<div class="row">${s.own && !s.demo ? '<button class="go" data-go="next">Set the next goal from here</button>' : ''}<button data-go="start">Next game</button></div>${more()}`;
 }
 function players() {
@@ -551,7 +551,7 @@ function show(n) {
   if (!!s?.demo != !!n.demo) visit++;
   if (s?.id == n.id) sounds(s, n); else closeOver();
   if (s?.id != n.id) { $('board').innerHTML = ''; sel = null; filesKey = turnKey = extra = ''; fileName = ''; hintAt = -1; }
-  s = n; if (!s.demo) { localStorage.game = s.id; Demo.stop(); } $('page').hidden = true; $('game').hidden = false; $('game').dataset.tab ||= 'play'; $('where').textContent = s.title;
+  s = n; if (!s.demo) { localStorage.game = s.id; Demo.stop(); } $('page').hidden = true; $('game').hidden = false; $('where').textContent = s.title;
   draw(); poll();
 }
 /* What the models use while they play: calls, tokens, time, and how full White's memory is. */
@@ -639,7 +639,8 @@ async function teach(body, b) {
   try { const n = await api('/api/teach', { id: g, ...body }); if (now()) { quizPick = null; turnKey = ''; show(n); } } catch (e) { fail(e); if (now()) { turnKey = ''; draw(); } }
 }
 const thrift = (r) => !r.tokens ? '' : `<details class="thrift" open><summary><strong>How economical was it?</strong> ${count(r.tokens)} tokens in ${s.moves.length} moves</summary>${r.usual_tokens ? `<p>Your usual winning game here: ${count(r.usual_tokens)}.</p>` : ''}${r.tips?.length ? `<ul>${r.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>No wasted steps found.</p>'}<p class="dim">This doesn't change your Elo. A clear, working program comes first, and asking for an explanation is never waste.</p></details>`;
-function draw() { players(); board(); turn(); moves(); engine(); term(); health(); loadFiles(); }
+const looks = () => { $('looks').hidden = !s; $('looks').innerHTML = 'Layout ' + Object.entries(Layout.LOOKS).map(([k, x], i) => `<button data-look="${k}" title="${x.name}" class="${$('game').dataset.look == k ? 'on' : ''}">${i + 1}</button>`).join(''); }; // only for choosing one
+function draw() { looks(); Layout.follow(); players(); board(); turn(); moves(); engine(); term(); health(); loadFiles(); }
 function poll() {
   clearTimeout(timer);
   if (s.demo) return;
@@ -658,9 +659,10 @@ async function click(b) {
   if (d.practice != null) { await api('/api/practice', { on: !!d.practice }); return start(); }
   if (d.go) return { setup, rules, privacy, start, own: () => own(), next: () => own({ game: s.id, protected: home.problems.find((p) => p.id == s.problem)?.protected || [] }), advanced: () => advanced(), demos: () => Demo.play('win') }[d.go]();
   if (d.demo != null) return Demo.press(d.demo);
-  if (d.over) { closeOver(); if (d.over == 'recap') { sel = null; draw(); $('note')?.focus(); } else { if (matchMedia('(max-width:760px)').matches) document.querySelector('[data-tab=moves]').click(); sel = 1; draw(); } return; }
+  if (d.over) { closeOver(); if (d.over == 'recap') { sel = null; draw(); $('note')?.focus(); } else { Layout.open('list'); sel = 1; draw(); } return; }
   if (d.who) { who = d.who; return mode(); }
-  if (d.tab) { $('game').dataset.tab = d.tab; document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x == b)); if (d.tab == 'code') code(); return; }
+  if (d.look) { Layout.choose(d.look); return looks(); }
+  if (d.tab) { Layout.tab(d.tab); if (d.tab.includes('code')) code(); return; }
   if (d.file) { fileName = d.file; return code(); }
   if (d.sel) { sel = +d.sel || null; if (sel == s.moves.length && !s.result) sel = null; return draw(); }
   if (d.opt != null) { $('note').value = d.opt; document.querySelectorAll('.opts button').forEach((x) => x.classList.toggle('on', x == b)); return $('note').focus(); }
@@ -747,9 +749,9 @@ function dictate(b) {
   if (!once('voice', 'Before you dictate', '<p>Your browser turns your voice into text. Many browsers send the recording to their maker for this. We can\'t control what happens to it there.</p><p>To avoid this, type instead.</p>', b)) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!R) return fail('This browser has no dictation. Your computer may have its own: on a Mac, press the microphone key.');
-  const r = new R(); b.textContent = 'Listening…';
+  const r = new R(); const was = b.innerHTML; b.textContent = 'Listening…';
   r.onresult = (v) => { const n = $(b.dataset.mic || 'note'); if (n) n.value = (n.value + ' ' + v.results[0][0].transcript).trim(); };
-  r.onerror = (v) => fail('Dictation failed: ' + v.error); r.onend = () => (b.textContent = 'Dictate'); r.start();
+  r.onerror = (v) => fail('Dictation failed: ' + v.error); r.onend = () => (b.innerHTML = was); r.start();
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) click(b).catch(fail); });
 document.addEventListener('change', (e) => {
@@ -757,10 +759,124 @@ document.addEventListener('change', (e) => {
   if (e.target.id == 'morefiles' && e.target.value) { extra = fileName = e.target.value; loadFiles(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key == 'Escape' && !$('over').hidden) closeOver(); });
+/* The panels of the game screen: which ones share tabs, how large they are, and which are folded. */
+const Layout = (() => {
+  const NAMES = { code: 'Code', term: 'Terminal', list: 'Moves', eng: 'Engine' };
+  const LOOKS = {
+    a: { name: 'Columns', wide: { work: [['code'], ['term']], side: [['list', 'eng']] }, phone: { tabs: [['code'], ['term'], ['list'], ['eng']] } },
+    b: { name: 'Focus', wide: { side: [['code', 'term', 'list', 'eng']] }, phone: { tabs: [['code', 'term'], ['list', 'eng']] } },
+    c: { name: 'All in view', wide: { boardcol: [['eng']], work: [['code', 'term']], side: [['list']] }, phone: { stack: [['code'], ['term'], ['list'], ['eng']] } } };
+  const kept = {}, el = (id) => kept[id] ||= document.getElementById(id), pane = (p) => el(p + 'pane'), GAP = 14; // kept: a panel can't be looked up while it is being moved
+  let look, size, mine, on = {}, seen = '';
+  const read = () => { try { return JSON.parse(localStorage['layout-' + look]) || {}; } catch { return {}; } };
+  const keep = () => { localStorage['layout-' + look] = JSON.stringify(mine); };
+  const kind = () => (innerWidth <= 760 ? 'phone' : innerWidth <= 1180 && look != 'b' ? 'middle' : 'wide');
+
+  function group(names) {
+    const g = document.createElement('div'), k = names.join('-'), first = names.includes(on[k]) ? on[k] : names[0], fold = size == 'phone' && !LOOKS[look].phone.tabs ? mine.open?.[k] !== true : size != 'phone' && !!mine.fold?.[k];
+    g.className = 'group' + (fold ? ' folded' : ''); g.dataset.k = k;
+    g.innerHTML = `<div class="gbar"><div class="gtabs" ${names.length > 1 ? 'role="tablist"' : ''}>${names.map((n) => names.length > 1 ? `<button role="tab" data-pane="${n}">${NAMES[n]}</button>` : `<h2>${NAMES[n]}</h2>`).join('')}</div><button class="fold" aria-label="Fold or open: ${names.map((n) => NAMES[n]).join(', ')}" aria-expanded="${!fold}"><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button></div>`;
+    for (const n of names) g.append(pane(n));
+    (names.length == 1 && names[0] == 'code' ? g.querySelector('.gtabs') : pane('code')).prepend(...(names.includes('code') ? [el('files')] : []));
+    if (names.length == 1 && names[0] == 'code') g.querySelector('.gtabs').append(el('files'));
+    pick(g, first);
+    return g;
+  }
+  function pick(g, n) {
+    on[g.dataset.k] = n;
+    for (const p of g.dataset.k.split('-')) pane(p).hidden = p != n;
+    g.querySelectorAll('[data-pane]').forEach((b) => { b.classList.toggle('on', b.dataset.pane == n); b.setAttribute('aria-selected', b.dataset.pane == n); });
+  }
+  function split(dir, id, label) {
+    const x = document.createElement('div'); x.className = 'split ' + dir; x.dataset.split = id; x.tabIndex = 0;
+    x.setAttribute('role', 'separator'); x.setAttribute('aria-orientation', dir == 'v' ? 'vertical' : 'horizontal'); x.setAttribute('aria-label', label); x.title = 'Drag to resize. Double-click to reset.';
+    return x;
+  }
+  function arrange() {
+    const G = el('game'), keepOut = document.createDocumentFragment(); el('files');
+    look = LOOKS[localStorage.look] ? localStorage.look : 'b'; size = kind(); mine = read();
+    for (const p in NAMES) keepOut.append(pane(p));
+    keepOut.append(el('files'));
+    G.querySelectorAll('.group,.split').forEach((x) => x.remove());
+    el('more').append(keepOut); // a place where they stay while the rest is built
+    const L = LOOKS[look], cols = size == 'phone' ? {} : L.wide;
+    G.dataset.look = look; G.dataset.size = size; el('work').hidden = size != 'phone' && !cols.work; el('side').classList.toggle('sized', size == 'wide' && !!mine.h?.side);
+    if (size == 'phone') {
+      const list = L.phone.tabs || L.phone.stack;
+      for (const n of list) el('work').append(group(n));
+      el('tabs').hidden = !L.phone.tabs; G.dataset.tab = 'play';
+      if (L.phone.tabs) el('tabs').innerHTML = '<button data-tab="play" class="on">Play</button>' + list.map((n) => `<button data-tab="${n.join('-')}">${n.length > 1 ? (n[0] == 'code' ? 'Code' : 'Moves') : NAMES[n[0]]}</button>`).join('');
+    } else for (const c in cols) cols[c].forEach((n, i) => { const C = el(c); if (i || c != 'work') C.append(split('h', c, 'Height')); C.append(group(n)); });
+    if (size == 'wide') { el('boardcol').after(split('v', 'l', 'Width of the board')); if (cols.work) el('side').before(split('v', 'r', 'Width of the right side')); }
+    sizes(); tab(G.dataset.tab);
+    if (typeof s != 'undefined' && s) code();
+  }
+  function sizes() {
+    const G = el('game'), W = innerWidth - 32;
+    const three = !!LOOKS[look].wide.work, set = (k, v, most) => { if (size == 'wide' && v) G.style.setProperty(k, Math.max(280, Math.min(v, most)) + 'px'); else G.style.removeProperty(k); };
+    set('--r', three && mine.r, W - 2 * GAP - 260 - 300);
+    set('--l', mine.l, three ? W - 2 * GAP - 260 - el('side').offsetWidth : W - GAP - 340); // the middle always keeps 260 pixels
+    for (const c of ['boardcol', 'work', 'side']) {
+      const g = [...el(c).querySelectorAll('.group')].at(-1), h = size == 'wide' && mine.h?.[c];
+      if (g) g.style.flex = h && !g.classList.contains('folded') ? `0 0 ${Math.max(90, Math.min(h, el(c).clientHeight - 130))}px` : '';
+      if (c == 'side') el(c).classList.toggle('sized', !!h);
+    }
+  }
+  function tab(t) {
+    const G = el('game'); if (size != 'phone') return;
+    G.dataset.tab = t; document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab == t));
+    el('work').querySelectorAll('.group').forEach((g) => { g.hidden = !el('tabs').hidden && g.dataset.k != t; });
+  }
+  /* Bring one panel to the front, wherever it is. */
+  function open(p) {
+    const g = pane(p).closest('.group'); if (!g) return;
+    if (size == 'phone' && !el('tabs').hidden) tab(g.dataset.k);
+    if (g.classList.contains('folded')) fold(g);
+    pick(g, p); if (p == 'code' && s) code();
+    if (size == 'phone' && el('tabs').hidden) g.scrollIntoView({ block: 'nearest' });
+  }
+  function fold(g) {
+    const f = g.classList.toggle('folded'), k = g.dataset.k; g.querySelector('.fold').setAttribute('aria-expanded', !f);
+    if (size == 'phone') (mine.open ||= {})[k] = !f; else (mine.fold ||= {})[k] = f;
+    keep(); sizes(); if (!f && k.includes('code') && s) code();
+  }
+  /* Code and Terminal share tabs in some layouts: show the one the new move is about. */
+  function follow() {
+    const m = s?.moves.at(-1), now = s && s.id + '/' + s.moves.length; if (!m || now == seen) return; seen = now;
+    const p = { rook: 'code', bishop: 'code', knight: 'term', queen: 'term', king: 'term' }[m.piece], g = p && pane(p).closest('.group');
+    if (g?.dataset.k.includes('code-term') && !['list', 'eng'].includes(on[g.dataset.k])) pick(g, p); // whoever reads Moves or Engine stays there
+  }
+  function move(x, px, py) {
+    const id = x.dataset.split, G = el('game').getBoundingClientRect();
+    if (id == 'l') mine.l = px - G.left - 16 - GAP / 2;
+    else if (id == 'r') mine.r = G.right - 16 - px - GAP / 2;
+    else (mine.h ||= {})[id] = el(id).getBoundingClientRect().bottom - py - GAP / 2;
+    sizes();
+  }
+  addEventListener('pointerdown', (e) => {
+    const x = e.target.closest?.('.split'); if (!x) return;
+    e.preventDefault(); x.setPointerCapture(e.pointerId); x.classList.add('on');
+    x.onpointermove = (v) => move(x, v.clientX, v.clientY);
+    x.onpointerup = x.onpointercancel = () => { x.onpointermove = x.onpointerup = x.onpointercancel = null; x.classList.remove('on'); keep(); };
+  });
+  addEventListener('dblclick', (e) => { const x = e.target.closest?.('.split'); if (!x) return; const id = x.dataset.split; if (id == 'l' || id == 'r') delete mine[id]; else if (mine.h) delete mine.h[id]; keep(); sizes(); });
+  addEventListener('keydown', (e) => {
+    const x = e.target.closest?.('.split'), d = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key]; if (!x || !d) return;
+    e.preventDefault(); const r = x.getBoundingClientRect(); move(x, r.left + r.width / 2 + d[0], r.top + r.height / 2 + d[1]); keep();
+  });
+  addEventListener('click', (e) => {
+    const b = e.target.closest?.('.gbar button,.gbar'); if (!b) return;
+    const g = b.closest('.group');
+    if (b.dataset.pane) { if (g.classList.contains('folded')) fold(g); pick(g, b.dataset.pane); if (b.dataset.pane == 'code' && s) code(); }
+    else if (b.classList.contains('fold') || g.classList.contains('folded') && !e.target.closest('#files')) fold(g);
+  });
+  addEventListener('resize', () => { if (kind() != size) arrange(); else sizes(); });
+  return { arrange, open, tab, follow, LOOKS, choose(k) { localStorage.look = k; arrange(); } };
+})();
 const soundLabel = () => {
   const on = Fun.on(), b = $('sound');
   b.innerHTML = `<svg class="ln" viewBox="0 0 32 32" aria-hidden="true"><path class="full" d="M4 12v8h5l8 7V5l-8 7z"/>${on ? '<path d="M21 11.500a6.500 6.500 0 0 1 0 9M24.500 8a11.500 11.500 0 0 1 0 16"/>' : '<path d="m22 12 8 8m0-8-8 8"/>'}</svg>`;
   b.title = on ? 'Sound is on. Click to turn it off.' : 'Sound is off. Click to turn it on.'; b.setAttribute('aria-label', 'Sound'); b.setAttribute('aria-pressed', on); b.classList.toggle('off', !on);
 };
-soundLabel();
+soundLabel(); Layout.arrange();
 (history.state?.key ? reopen(history.state) : start()).catch(fail); // after a reload you are where you were
