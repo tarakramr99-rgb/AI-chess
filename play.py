@@ -1,18 +1,18 @@
-"""Start the game: python3 play.py   (add --mock to try the screens without using any models)"""
+"""Start the game: python3 play.py   (add --mock for practice mode: scripted pieces, no AI)"""
 import argparse
-import shutil
 import sys
 
-from aichess.backend import Live, Mock
-from aichess.server import serve
+if sys.version_info < (3, 9):
+    raise SystemExit("AI-chess needs Python 3.9 or newer.")
+if sys.platform == "win32":
+    raise SystemExit("On Windows, AI-chess runs inside WSL. Double-click start-windows.bat, or see README.md.")
 
-if sys.platform != "darwin":
-    raise SystemExit("AI-chess runs on a Mac only for now: the locked folder that keeps commands safe uses a macOS feature.")
+from aichess.backend import Live, Mock  # noqa: E402
+from aichess.server import serve  # noqa: E402
+
 p = argparse.ArgumentParser()
-p.add_argument("--mock", action="store_true")
+p.add_argument("--mock", action="store_true", help="practice mode: scripted pieces, no AI")
 p.add_argument("--port", type=int, default=8770)
 p.add_argument("--no-browser", action="store_true")
 a = p.parse_args()
-if not a.mock and not shutil.which("claude"):
-    raise SystemExit("Claude Code is missing. Install it and sign in (see README.md), or try: python3 play.py --mock")
 serve(Mock() if a.mock else Live(), a.port, not a.no_browser)

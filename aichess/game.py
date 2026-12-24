@@ -1,5 +1,6 @@
 """The game: rules, turns, scoring, snapshots. Models only propose; this file decides."""
 import ast
+import difflib
 import hashlib
 import json
 import os
@@ -553,6 +554,27 @@ class Game:
         if s["backend"] == "live":
             for t in r["lessons"]:
                 store.append("lessons.jsonl", {"problem": s["problem"], "game": s["id"], "judge": s["judge"], "text": t})
+
+    def files(self, n=None):
+        """The files as they were after move n (default: now), with the lines that move changed."""
+        moves = self.s["moves"]
+        snap = lambda k: os.path.join(self.dir, "snapshots", str(k), "workspace")
+        n = len(moves) if n is None else max(0, min(len(moves), n))
+        ws = snap(n) if n < len(moves) or os.path.isdir(snap(n)) else self.ws
+        old = next((snap(k) for k in range(n - 1, -1, -1) if os.path.isdir(snap(k))), None)
+        out = []
+        for name in safe.names(ws):
+            now = safe.text(ws, name, 200_000)
+            try:
+                before = safe.text(old, name, 200_000) if old else ""
+            except (OSError, ValueError):
+                before = ""
+            changed = []
+            if now != before:
+                sm = difflib.SequenceMatcher(None, before.splitlines(), now.splitlines(), autojunk=False) if len(now) < 60_000 else None
+                changed = [i + 1 for tag, _, _, a, b in (sm.get_opcodes() if sm else []) if tag != "equal" for i in range(a, b)]
+            out.append({"name": name, "text": now, "changed": changed})
+        return {"move": n, "files": sorted(out, key=lambda f: (not f["name"].endswith(".py"), f["name"]))}
 
     def view(self):
         with self.lock:

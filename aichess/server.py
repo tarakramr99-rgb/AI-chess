@@ -2,11 +2,13 @@
 import json
 import os
 import re
+import shutil
 import socket
+import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import providers, sandbox, seat, settings, store
+from . import cloud, providers, sandbox, seat, settings, store
 from .backend import Live
 from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
@@ -71,7 +73,50 @@ def begin(g):
     RUNNING[g.s["id"]] = seat.start(g)
 
 
+def setup():
+    """What still has to be done before a real game can start."""
+    if sandbox.problem():  # perhaps it was fixed meanwhile
+        sandbox.problem.cache_clear()
+    s = settings.view()
+    s.update(system={"darwin": "mac", "linux": "linux"}.get(sys.platform, sys.platform), practice=BACKEND.name != "live",
+             locked=sandbox.problem(), claude=bool(shutil.which("claude")), sharing=cloud.view(), seats=SEATS)
+    have = {c["id"]: s["claude"] if c["kind"] == "claude-code" else bool(c["url"]) and (c["has_key"] or not c["needs_key"])
+            for c in s["connections"]}
+    for c in s["connections"]:
+        c["ready"] = have[c["id"]]
+    s["ready"] = not s["locked"] and all(have[r["connection"]] for k, r in s["roles"].items() if k != "judge")
+    return s
+
+
+def change_setup(path, b):
+    if path == "/api/setup/connection":
+        settings.set_connection(b.get("id"), b.get("url"), b.get("key"))
+    elif path == "/api/setup/roles":
+        settings.set_roles(b.get("roles") or {})
+    elif path == "/api/setup/recommended":
+        settings.reset_roles()
+    elif path == "/api/setup/sharing":
+        if b.get("on") not in (True, False):
+            raise ValueError("Choose yes or no.")
+        cloud.choose(b["on"])
+    elif path == "/api/setup/delete-shared":
+        left = cloud.delete_all()
+        if left:
+            raise ValueError("%d games could not be deleted. Try again later." % left)
+    elif path == "/api/setup/test":
+        try:
+            providers.ask(settings.connection(b.get("id")), str(b.get("model", "")), "You test a connection.", "Set ok to true.",
+                          {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]})
+        except providers.ProviderError as e:
+            raise ValueError(str(e))
+    else:
+        raise ValueError("Unknown action.")
+    return setup()
+
+
 def act(path, b):
+    if path.startswith("/api/setup/"):
+        return change_setup(path, b)
     if path == "/api/new":
         name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
         model = b.get("model")
@@ -145,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -164,13 +211,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, _, q = self.path.partition("?")
-        if path == "/" and self.local():
-            with open(os.path.join(ROOT, "web", "index.html"), "rb") as f:
-                return self.reply(200, f.read(), "text/html")
+        page = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+                "/icon.svg": ("icon.svg", "image/svg+xml"), "/app.js": ("app.js", "text/javascript")}.get(path)
+        if page and self.local():
+            with open(os.path.join(ROOT, "web", page[0]), "rb") as f:
+                return self.reply(200, f.read(), page[1])
+        if path == "/api/setup":
+            return self.handle_safely(setup)
+        if path == "/api/files":
+            v = dict(p.partition("=")[::2] for p in q.split("&"))
+            return self.handle_safely(lambda: get(v.get("id")).files(int(v["move"]) if v.get("move") else None))
         if path == "/api/home":
             return self.handle_safely(lambda: {
                 "problems": problems(), "backend": BACKEND.name,
-                "seats": SEATS, "board": store.leaderboard(), "provisional": PROVISIONAL})
+                "seats": SEATS + [x for x in [settings.label(settings.roles()["judge"])] if x not in SEATS], "board": store.leaderboard(), "provisional": PROVISIONAL, "setup": setup()})
         if path == "/api/export" and self.local():
             import share
             try:

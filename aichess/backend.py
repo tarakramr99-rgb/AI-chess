@@ -74,12 +74,13 @@ class Mock:
                     "rook" if not ms["code"] else "queen" if not ms["tested"] else "king")
             if r.random() > self.skill:
                 want = r.choice(legal)
-            return {"piece": want if want in legal else legal[0], "instruction": "do it", "why": "mock"}, 0
+            return {"piece": want if want in legal else legal[0], "instruction": "practice",
+                    "why": "It is the next step on the shortest way to a tested program."}, 0
         if role == "advisor":
             if "lessons" in schema["properties"]:
-                return {"lessons": ["mock lesson"], "understanding": 5, "decisions": 5, "feedback": "mock"}, 0
-            return {"quality": r.choice(["best", "good", "inaccuracy"]), "comment": "mock",
-                    "best_moves": [{"piece": "rook", "idea": "write solution.py", "why": "mock"}]}, 0
+                return {"lessons": ["mock lesson"], "understanding": 5, "decisions": 5, "feedback": "This is a practice game, so nobody really read your answer. In a real game you get feedback here."}, 0
+            return {"quality": r.choice(["best", "good", "inaccuracy"]), "comment": "A practice grade, chosen at random.",
+                    "best_moves": [{"piece": "rook", "idea": "write solution.py", "why": "Then there is something to test."}]}, 0
         if role == "judge":
             o = masher(schema)
             if "rating" in o:
@@ -90,10 +91,18 @@ class Mock:
             if "action" in o:
                 o["action"] = r.choice(["answer", "answer", "confused"])
             return o, 0
-        out = {"plain_explanation": "mock move", "expected_result": "mock"}
         piece = s["moves"][-1]["piece"] if "again" in system else s["pending_piece"]
+        say = {"pawn": "I want to know what matters most to you before any code is written.",
+               "knight": "This searches the passenger list for women, to see how many there are.",
+               "bishop": "This reads the first passengers in train.csv, to see what we know about each person.",
+               "rook": "This writes a short program. It guesses that women survived and men did not, because lifeboats took women first.",
+               "queen": "This runs the program once, to see that it works before the final checks."}[piece]
+        out = {"plain_explanation": ("Put more simply: " if "again" in system else "") + say,
+               "expected_result": "It finishes without an error."}
         out.update({
-            "pawn": {"question": "How simple?", "why_it_matters": "mock", "options": ["simple", "best"]},
+            "pawn": {"question": "Would you like simple rules you can read, or a smarter program that is harder to follow?",
+                     "why_it_matters": "It decides how long and how clear the code will be.",
+                     "options": ["Simple rules I can read", "A smarter program"]},
             "knight": {"pattern": "female", "file": "train.csv"},
             "bishop": {"file": "train.csv", "start": 1, "count": 5},
             "rook": {"file": "solution.py", "old": "", "text": GOOD if r.random() < self.skill else r.choice([WEAK, CRASH])},

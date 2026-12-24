@@ -1,84 +1,50 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI-chess</title>
-<style>
-:root{--bg:#f3f5f1;--card:#fff;--ink:#1d2a24;--dim:#5d6b64;--line:#d5dcd6;--l:#e6ebe0;--d:#7f9d8a;--act:#1f6b4a;--bad:#a63d2f;--gold:#c8922a}
-@media(prefers-color-scheme:dark){:root{--bg:#151b18;--card:#1e2622;--ink:#e6ece8;--dim:#9aa8a0;--line:#34403a;--l:#5b6f63;--d:#33463b;--act:#3f9a70;--bad:#dd7767;--gold:#e0ad4b}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:1080px;margin:auto;padding:16px}h1{font:600 24px Georgia,serif;margin:0}h2{font-size:17px;margin:0 0 8px}
-header{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin-bottom:14px}.dim{color:var(--dim);font-size:14px}
-#game{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px}@media(max-width:760px){#game{display:flex;flex-direction:column;gap:0}#game>div{display:contents}#turn{order:1}#eng{order:2}#hist{order:3}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
-.play{display:flex;gap:8px}.bar{width:16px;background:#39423d;border-radius:4px;overflow:hidden;display:flex;align-items:flex-end}.bar i{display:block;width:100%;background:#f4f4ee;transition:height .5s}
-#board{flex:1;display:grid;grid-template-columns:repeat(8,1fr);border-radius:4px;overflow:hidden}
-#board b{aspect-ratio:1;display:grid;place-items:center;font:400 clamp(22px,7vw,34px)/1 serif;background:var(--l);color:#fff;-webkit-text-stroke:1px #26342c}
-#board b.k{background:var(--d)}#board b.now{box-shadow:inset 0 0 0 3px var(--gold)}
-.nums{display:flex;gap:22px;margin:12px 0}.nums strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
-button,input,textarea,select{font:inherit;color:inherit}button{background:none;border:1px solid var(--line);border-radius:6px;padding:9px 14px;cursor:pointer}
-button.go{background:var(--act);border-color:var(--act);color:#fff}button.no{color:var(--bad)}button:disabled{opacity:.5}button:focus-visible{outline:2px solid var(--gold)}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}textarea,input,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px;margin-top:4px}
-pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto;max-height:260px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
-.mv{border-top:1px solid var(--line);padding:10px 0}.mv:first-child{border:0}.cap{color:var(--bad)}label{display:block;margin-top:12px}ul{margin:6px 0;padding-left:20px}
-[hidden]{display:none!important}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px 6px 0;border-top:1px solid var(--line)}th{border:0;font-weight:500;color:var(--dim);font-size:14px}.num{text-align:right;font-variant-numeric:tabular-nums}a{color:var(--act)}
-</style></head><body><main>
-<header><h1>AI-chess</h1><span class="dim" id="who"></span><button id="home" hidden>Leave game</button></header>
-<p id="err" class="cap" role="alert"></p>
-<section id="start" class="card" style="max-width:560px"><h2>Find the missing king</h2>
-<p>White's pieces solve a coding problem in front of you. You answer their questions and judge each move. The king is found when the program runs and passes every check.</p>
-<label>Who plays?<select id="mode2"><option value="">Me</option><option value="c">Computer (I watch)</option></select></label>
-<label id="lm" hidden>Computer player<select id="model"></select></label>
-<div id="hum"><label>Your name<input id="name" maxlength="30" autocomplete="nickname"></label>
-<label>Coding experience (sets how things are explained)<select id="level"><option value="beginner">New to coding</option><option value="some">Some experience</option><option value="expert">Experienced</option></select></label></div>
-<label>Problem<select id="prob"></select></label><p class="dim" id="stmt"></p>
-<div class="row"><button class="go" id="new">Start game</button><button id="cont" hidden>Continue last game</button></div><p class="dim" id="mode"></p></section>
-<section id="lead" class="card" style="max-width:560px"><h2>Leaderboard</h2><div id="lb"></div></section>
-<div id="game" hidden><div>
-<div class="play"><div class="bar" title="Evaluation"><i id="fill"></i></div><div id="board" aria-label="Board"></div></div>
-<div class="nums"><div><strong id="ev"></strong><span class="dim">score</span></div><div><strong id="mate"></strong><span class="dim" id="matel"></span></div><div id="clk"><strong id="clock"></strong><span class="dim">repairs left</span></div></div>
-<p class="dim" id="caps"></p>
-<div class="card" id="eng"><h2>Engine</h2><div id="engine"></div><button id="hint">Hint: best next moves</button></div></div>
-<div><div class="card" id="turn" aria-live="polite"></div><div class="card" id="hist"><h2>The line so far</h2><div id="line"></div></div></div></div>
-</main><script>
-const $=i=>document.getElementById(i),G={king:'♚',queen:'♛',rook:'♜',bishop:'♝',knight:'♞',pawn:'♟'},DOES={pawn:'asks you',knight:'searches',bishop:'reads',rook:'writes',queen:'wants to run a command',king:'final run'};
-let s,home,key,hintAt=-1,timer,busy;
-const nm=p=>p.replace(/^model:/,''),who=s=>nm(s.player);
-const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
-async function send(p,b={}){if(busy)return;busy=1;document.querySelectorAll('#turn button').forEach(x=>x.disabled=true);$('err').textContent='';try{key='';show(await api(p,{id:s?.id,...b}))}catch(e){$('err').textContent=e.message;key='';if(s)show(s)}busy=0}
-async function init(){home=await api('/api/home');$('prob').innerHTML=home.problems.map(p=>`<option value="${esc(p.id)}">${esc(p.title)} (level ${p.elo})</option>`).join('');const f=()=>$('stmt').textContent=home.problems.find(p=>p.id==$('prob').value)?.statement;$('prob').onchange=f;f();
-$('model').innerHTML=home.seats.map(m=>`<option>${esc(m)}</option>`).join('');$('mode2').onchange=()=>{const c=!!$('mode2').value;$('lm').hidden=!c;$('hum').hidden=c};
-$('lb').innerHTML=home.board.length?'<table><tr><th>Player</th><th class="num">Elo</th><th class="num">Rated games</th></tr>'+home.board.map(r=>`<tr><td>${esc(nm(r.player))}${r.player.startsWith('model:')?' <span class="dim">computer</span>':''}</td><td class="num">${r.elo}${r.games<home.provisional?'?':''}</td><td class="num">${r.games}</td></tr>`).join('')+`</table><p class="dim">? = provisional, fewer than ${home.provisional} rated games.</p>`:'<p class="dim">No rated games yet. People and computers are rated the same way.</p>';
-$('name').value=localStorage.name||'';$('cont').hidden=!localStorage.game;$('mode').textContent=home.backend=='mock'?'Practice mode: scripted pieces, no AI.':'Uses this computer\'s Claude login.'}
-function poll(){clearTimeout(timer);const m=s.moves.at(-1);const wait=s.status=='thinking'||(m&&m.exit!=null&&!m.advice)||(s.result&&s.recap!=null&&!s.result.review&&!s.result.review_error)||s.judge!='human';timer=setTimeout(async()=>{try{if(!busy){const id=s.id,n=await api('/api/state?id='+id);if(s&&s.id==id&&!busy)show(n)}}catch(e){$('err').textContent='Lost contact with the app. Is it still running?';poll()}},wait?1000:4000)}
-function board(){const back=['rook','knight','bishop','queen','','bishop','knight','rook'],c=[];back.forEach((p,i)=>{if(p)c.push({p,x:i,y:0,a:1});c.push({p:'pawn',x:i,y:1,a:1})});let last,turn={};
-for(const m of s.moves){if(m.piece=='king')continue;const free=c.filter(q=>q.p==m.piece&&q.a);if(!free.length)continue;const i=(turn[m.piece]=(turn[m.piece]??-1)+1)%free.length,q=free[i];let y=q.y,x=q.x;
-const ok=(x,y)=>x>=0&&x<8&&y<7&&!c.some(o=>o.a&&o!=q&&o.x==x&&o.y==y);const o=q.p=='knight'?[[1,2],[-1,2],[2,1],[-2,1]]:q.p=='bishop'?[[2,2],[-2,2],[1,1],[-1,1]]:q.p=='pawn'?[[0,1]]:[[0,2],[0,1],[2,0],[-2,0],[1,0],[-1,0]];const t=o.find(d=>ok(x+d[0],y+d[1]));if(t){q.x+=t[0];q.y+=t[1]}last=q;if(m.captured)q.a=0}
-let h='';for(let y=7;y>=0;y--)for(let x=0;x<8;x++){const q=c.find(o=>o.a&&o.x==x&&o.y==y),k=x==4&&y==7;h+=`<b class="${(x+y)%2?'':'k'} ${q&&q==last||k&&s.status=='checkmate'?'now':''}">${k?(s.status=='checkmate'?G.king:'?'):q?G[q.p]+'\uFE0E':''}</b>`}$('board').innerHTML=h}
-const did=m=>m.piece=='queen'?m.args.command:m.piece=='rook'?(m.args.old?'Replace:\n'+m.args.old+'\n\nWith:\n':'')+m.args.text:m.piece=='knight'?`Search ${m.args.file} for ${m.args.pattern}`:m.piece=='bishop'?`Read ${m.args.file} from line ${m.args.start}`:'';
-const details=m=>(did(m)?`<details ${m.piece=='queen'&&m.exit==null?'open':''}><summary>${m.piece=='queen'?'The command':m.piece=='rook'?'The file: '+esc(m.args.file):'Exact action'}</summary><pre>${esc(did(m))}</pre></details>`:'')+(m.output?`<details ${m.piece=='king'||m.piece=='queen'?'open':''}><summary>What happened</summary><pre>${esc(m.output)}</pre></details>`:'');
-const note=l=>`<label>${l}<textarea id="note" rows="2"></textarea></label>`,mic='<button data-mic>🎤 Dictate</button>';
-function show(n){s=n;localStorage.game=s.id;$('start').hidden=$('lead').hidden=true;$('game').hidden=$('home').hidden=false;$('who').textContent=`${who(s)}${s.judge=='human'?'':' (computer)'} · Elo ${s.result?.elo_after??s.elo} · ${s.title}`;
-const e=s.eval,m=s.moves.at(-1),end=s.status=='checkmate'||s.status=='stalemate';$('fill').style.height=50+e*5+'%';$('ev').textContent=(e>0?'+':'')+e;$('mate').textContent=end?(s.status=='checkmate'?'#':'½'):s.mate_in;$('matel').textContent=end?s.status:'mate in (fewest moves)';$('clk').hidden=s.clock==null||end;$('clock').textContent=s.clock;
-$('caps').textContent=s.captures.length?'Captured: '+s.captures.map(c=>`${c.piece} (move ${c.move}, ${c.why})`).join('; '):'No pieces captured.';board();
-const adv=[...s.moves].reverse().find(x=>x.advice)?.advice;$('engine').innerHTML=adv?`<p>${adv.quality?'<strong>'+esc(adv.quality)+'</strong>: ':''}${esc(adv.comment)}</p>${hintAt==s.moves.length?'<ol>'+adv.best_moves.map(b=>`<li><strong>${esc(b.piece)}</strong>: ${esc(b.idea)} <span class="dim">${esc(b.why)}</span></li>`).join('')+'</ol>':''}`:'<p class="dim">It grades each finished move.</p>';$('hint').hidden=s.judge!='human'||end||!adv||hintAt==s.moves.length;
-const k=[s.id,s.status,s.moves.length,m?.reexplained,s.result?.review,s.result?.review_error,s.recap,s.stopped].join();if(k!=key){key=k;turn(m)}
-const open=new Set([...document.querySelectorAll('#line details[open]')].map(d=>d.dataset.n));$('line').innerHTML=s.moves.slice().reverse().map(x=>`<div class="mv"><strong>${x.n}. ${G[x.piece]}\uFE0E ${x.piece}</strong> <span class="dim">${esc(x.rating||'')} ${x.eval??''}</span>${x.captured?` <span class="cap">captured: ${esc(x.captured)}</span>`:''}<br>${esc(x.explanation)}${x.answer?`<br><em>${s.judge=='human'?'You':'Computer'}: ${esc(x.answer)}</em>`:''}${x.comment?`<br><em>${s.judge=='human'?'Your note':'Its note'}: ${esc(x.comment)}</em>`:''}<details data-n="${x.n}" ${open.has(''+x.n)?'open':''}><summary class="dim">Details</summary>${did(x)?`<pre>${esc(did(x))}</pre>`:''}${x.output?`<pre>${esc(x.output)}</pre>`:''}${(s.judge=='human'?s.status!='thinking':s.stopped||s.result)&&(x.rating||x.piece=='king')&&!(end&&x==m)?`<button data-rw="${x.n}">${s.judge=='human'?'Rewind to here':'Take over from here'}</button>`:''}</details></div>`).join('')||'<p class="dim">No moves yet.</p>';poll()}
-function turn(m){const T=$('turn'),st=s.status;const head=m?`<h2>${G[m.piece]}\uFE0E Move ${m.n}: the ${m.piece} ${DOES[m.piece]}</h2><p>${esc(m.explanation)}</p>`:'';
-if(s.judge!='human'&&!s.result){T.innerHTML=(s.stopped?`<h2>Stopped</h2><p>Continue, or open a move's details below to take over yourself.</p><button class="go" data-p="/api/retry">Continue</button>`:st=='error'?`<h2>The game paused</h2><p>${esc(s.error)}</p><button class="go" data-p="/api/retry">Retry</button>`:`<h2>${st=='thinking'?'White is thinking…':esc(who(s))+' is deciding…'}</h2>${m?`<p>Move ${m.n}, ${m.piece}: ${esc(m.piece=='pawn'?m.args.question:m.explanation)}</p>`:''}<button data-p="/api/stop">Stop the game</button>`)+transcript();return}
-if(st=='thinking')T.innerHTML='<h2>White is thinking…</h2><p class="dim">This usually takes 10 to 30 seconds.</p>';
-else if(st=='error')T.innerHTML=`<h2>The game paused</h2><p>${esc(s.error)}</p><button class="go" data-p="/api/retry">Retry</button>`;
-else if(st=='awaiting_answer')T.innerHTML=`<h2>♟\uFE0E Move ${m.n}: the pawn asks you</h2><p><strong>${esc(m.args.question)}</strong></p><p class="dim">${esc(m.args.why_it_matters)}</p><p>${esc(m.explanation)}</p><div class="row">${m.args.options.map(o=>`<button data-opt="${esc(o)}">${esc(o)}</button>`).join('')}</div>${note('Your answer')}<div class="row"><button class="go" data-ans>Send answer</button><button data-conf>I don't understand the question</button>${mic}</div>`;
-else if(st=='awaiting_approval')T.innerHTML=head+details(m)+`<p class="dim">Expected: ${esc(m.expected)}</p>${note('Note (optional)')}<div class="row"><button class="go" data-ok="1">${m.piece=='king'?'Go for checkmate':'Run it'}</button><button class="no" data-ok="">${m.piece=='king'?'Not yet':'Don\'t run it'}</button>${mic}</div>`;
-else if(st=='awaiting_rating')T.innerHTML=head+details(m)+`<p class="dim">Why this piece: ${esc(m.why)}</p>${note('Feedback for White (optional)')}<label>Next piece<select id="next"><option value="">White chooses</option>${s.legal.map(p=>`<option value="${p}">${p}: ${DOES[p]}</option>`).join('')}</select></label><div class="row"><button class="go" data-r="clear">Clear, go on</button><button data-r="unclear">Unclear, explain again</button><button class="no" data-r="not_wanted">Not what I wanted</button>${mic}</div>${s.legal.includes('king')?'<div class="row"><button data-r="clear" data-k="king">♚\uFE0E Clear, and run the king now</button></div>':''}`;
-else{const r=s.result;T.innerHTML=(st=='checkmate'?'<h2>Checkmate: the king is found</h2>':'<h2>Stalemate: the repairs ran out</h2>')+`<pre>${esc(m.output)}</pre><p>Clear moves: ${Math.round(r.clarity*100)}%. Steps: ${r.steps}.${r.elo_after?` Elo: ${r.elo_before} → ${r.elo_after}.`:''}</p>${r.rewind_to!=null?`<p>The position was healthiest after move ${r.rewind_to}.</p><button class="go" data-rw="${r.rewind_to}">Rewind to move ${r.rewind_to}</button>`:''}${review(r)}${transcript()}`}}
-const transcript=()=>`<p><a href="/api/transcript?id=${s.id}" target="_blank">Open the transcript</a>${s.result&&s.backend=='live'?` · <a href="/api/export?id=${s.id}" download="ai-chess-${s.id}.json">Download this game to share</a><br><span class="dim">Your name is left out, but everything you typed is included.</span>`:''}</p>`;
-function review(r){const P=r.parts,pc=x=>Math.round(x*100)+'%';if(P)return `<h2>${s.judge=='human'?'Your review':'Review of the computer player'}</h2><p>${esc(r.review)}</p><p>Understanding ${pc(P.understanding)}, steering ${pc(P.decisions)}.${r.elo_after?'':' This game was unrated.'}</p>`;
-if(s.recap!=null&&!r.review_error)return '<p class="dim">The engine is reviewing the game…</p>';if(s.judge!='human')return r.review_error?`<p>${esc(r.review_error)}</p>`:'<p class="dim">The computer is explaining the program…</p>';
-return (r.review_error?`<p class="cap">The review failed: ${esc(r.review_error)}</p>`:'')+`<h2>Last question</h2>${note('In your own words, how does the finished program work?')}<div class="row"><button class="go" data-recap>Send and get my Elo</button><button data-skip>Skip (unrated)</button>${mic}</div>`}
-document.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,c=()=>$('note')?.value||'';
-if(d.opt!=null){$('note').value=d.opt;$('note').focus()}else if('ans'in d)send('/api/answer',{answer:c()});else if('conf'in d)send('/api/confused',{comment:c()});else if(d.ok!=null)send('/api/approve',{ok:!!d.ok,comment:c()});else if(d.r)send('/api/rate',{rating:d.r,comment:c(),next_piece:d.k||$('next')?.value||''});else if(d.rw)send('/api/rewind',{move:+d.rw,player:localStorage.name||''});else if(d.p)send(d.p);else if('recap'in d){if(c().trim())send('/api/recap',{text:c()});else $('err').textContent='Write a sentence or two first.'}else if('skip'in d)send('/api/recap',{text:''});
-else if('mic'in d){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('err').textContent='This browser has no dictation. On a Mac, press the microphone key instead.';return}const r=new R();b.textContent='Listening…';r.onresult=v=>{$('note').value=($('note').value+' '+v.results[0][0].transcript).trim()};r.onerror=v=>$('err').textContent='Dictation failed: '+v.error;r.onend=()=>b.textContent='🎤 Dictate';r.start()}};
-$('new').onclick=()=>{if(!$('mode2').value)localStorage.name=$('name').value;send('/api/new',{model:$('mode2').value?$('model').value:null,player:$('name').value,level:$('level').value,problem:$('prob').value})};
-$('cont').onclick=async()=>{try{show(await api('/api/state?id='+localStorage.game))}catch(e){$('err').textContent=e.message}};
-$('hint').onclick=()=>{hintAt=s.moves.length;send('/api/hint')};$('home').onclick=()=>location.reload();init();
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI-chess</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <linearGradient id="ivory" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#f4f1e6"/><stop offset="1" stop-color="#cfc9b8"/></linearGradient>
+    <linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#ffe9a6"/><stop offset=".6" stop-color="#f0c04a"/><stop offset="1" stop-color="#c08a1c"/></linearGradient>
+    <symbol id="base" viewBox="0 0 48 48"><path d="M11 43h26v-3.2c0-1.6-1.2-2.8-2.8-2.8H13.800c-1.600 0-2.800 1.200-2.800 2.800z"/></symbol>
+    <symbol id="pawn" viewBox="0 0 48 48"><path d="M19.500 22.500C19.400 28.500 18 33 14.500 37h19C30 33 28.600 28.500 28.500 22.500z"/><path d="M16.500 23.500c0-1.400 1.100-2.500 2.500-2.500h10c1.400 0 2.500 1.100 2.500 2.500z"/><circle cx="24" cy="14.500" r="6.800"/><use href="#base"/></symbol>
+    <symbol id="rook" viewBox="0 0 48 48"><path d="M17 19.500 15 37h18l-2-17.500z"/><path d="M12.500 8.500h5.200v3.400h3.700V8.500h5.200v3.400h3.700V8.500h5.200v8.200L31.500 20h-15l-4-3.300z"/><use href="#base"/></symbol>
+    <symbol id="bishop" viewBox="0 0 48 48"><path d="M19.500 27c0 4-1.500 7-4.500 10h18c-3-3-4.500-6-4.500-10z"/><path d="M24 8.500c5.500 4 8.500 8.700 8.500 12.800 0 3.300-2.300 5.700-4.500 6.700h-8c-2.200-1-4.500-3.400-4.500-6.700 0-4.100 3-8.800 8.500-12.800z"/><path d="m25.500 13.500-4 8" class="cut"/><circle cx="24" cy="6.800" r="2.600"/><use href="#base"/></symbol>
+    <symbol id="knight" viewBox="0 0 48 48"><path d="M15 37c-.3-7.500 6.500-10 7-15.500-2.500 1.300-4.500 1.700-6 3.700-1.200 1.600-3.600 1.500-4.700-.2-1-1.500-.7-3 .5-4.500l5-7.300c.4-2.200 1.500-4 3.500-5.200L20.500 4.500l5 3.300C32.500 9.500 36 16 36 25c0 5-.8 8.500-2 12z"/><circle cx="21.300" cy="14.300" r="1.300" class="dot"/><path d="M28 11.500c3 3 4.500 8 4 14" class="cut"/><use href="#base"/></symbol>
+    <symbol id="queen" viewBox="0 0 48 48"><path d="m9.500 15.500 6 15.500L15 37h18l-.5-6 6-15.500-7.300 7.800L30 11l-6 10.500L18 11l-1.200 12.300z"/><circle cx="9" cy="13.500" r="2.500"/><circle cx="18" cy="9" r="2.500"/><circle cx="30" cy="9" r="2.500"/><circle cx="39" cy="13.500" r="2.500"/><path d="M15.700 31.500h16.600" class="cut"/><use href="#base"/></symbol>
+    <symbol id="king" viewBox="0 0 48 48"><path d="M22.400 3h3.200v3.400H29v3.200h-3.400V14h-3.200V9.600H19V6.400h3.400z"/><path d="M24 19c2-4.500 5.500-6 9-5 4.500 1.300 6 6.500 3.500 10.500L32 31v6H16v-6l-4.500-6.500C9 20.500 10.500 15.300 15 14c3.500-1 7 .5 9 5z"/><path d="M24 19v11M16 31.500h16" class="cut"/><use href="#base"/></symbol>
+  </defs>
+</svg>
+<header id="top">
+  <button class="logo" id="home" title="Start page"><svg><use href="#knight"/></svg>AI-chess</button>
+  <span id="where"></span>
+  <nav><button data-go="rules">How to play</button><button data-go="setup" id="navsetup">Setup</button></nav>
+</header>
+<p id="err" role="alert"></p>
+<main id="page"></main>
+<main id="game" hidden>
+  <section id="boardcol">
+    <div class="player" id="black"></div>
+    <div id="play"><div id="bar" role="img"><i id="fill"></i><span id="ev"></span></div><div id="board" role="img"></div></div>
+    <div class="player" id="white"></div>
+  </section>
+  <section id="work">
+    <div class="pane" id="codepane"><div class="head"><h2>Code</h2><div id="files" role="tablist"></div></div><div id="code" tabindex="0"></div></div>
+    <div class="pane" id="termpane"><div class="head"><h2>Terminal</h2></div><div id="term" tabindex="0"></div></div>
+  </section>
+  <section id="side">
+    <div id="turn" aria-live="polite"></div>
+    <div class="pane" id="listpane"><div class="head"><h2>Moves</h2></div><div id="moves"></div></div>
+    <div class="pane" id="engpane"><div class="head"><h2>Engine</h2></div><div id="engine"></div></div>
+  </section>
+  <nav id="tabs"><button data-tab="play" class="on">Play</button><button data-tab="code">Code</button><button data-tab="term">Terminal</button><button data-tab="moves">Moves</button><button data-tab="eng">Engine</button></nav>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
