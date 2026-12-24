@@ -10,7 +10,7 @@ import tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", ".."))
 from aichess import safe  # noqa: E402
-from aichess.sandbox import PY, run  # noqa: E402
+from aichess.sandbox import python, run  # noqa: E402
 
 
 def main(ws):
@@ -27,7 +27,7 @@ def main(ws):
             f.write(code_text)
         for f in ("train.csv", "test.csv"):
             shutil.copy(os.path.join(here, "public", f), t)
-        code, out = run([PY, "solution.py"], t, 60)
+        code, out = run([python(), "solution.py"], t, 60)
         if code:
             print("FAIL  solution.py crashed (exit %d)\n%s" % (code, out[-1500:]))
             return 2

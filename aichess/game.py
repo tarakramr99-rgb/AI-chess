@@ -54,7 +54,7 @@ class Game:
         self.s, self.backend, self.sync = state, backend, sync
         self.lock = threading.RLock()
         self.threads = []
-        self.problem = json.load(open(os.path.join(problem_dir(state["problem"]), "problem.json")))
+        self.problem = store.read(os.path.join(problem_dir(state["problem"]), "problem.json"), None)
 
     # ---------- creating, saving, branching
     @classmethod
@@ -124,7 +124,7 @@ class Game:
         d = os.path.join(self.dir, "snapshots", str(int(n)))
         if not os.path.isdir(d):
             raise IllegalMove("There is no saved position after move %s." % n)
-        s = json.load(open(os.path.join(d, "state.json")))
+        s = store.read(os.path.join(d, "state.json"), None)
         s.update(parent={"game": self.s["id"], "move": int(n)}, status="thinking", error=None, result=None, recap=None, stopped=False, direct=None,
                  id=datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4])
         if takeover:

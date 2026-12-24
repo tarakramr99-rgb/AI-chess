@@ -11,12 +11,24 @@ import tempfile
 
 from .config import DATA, ROOT
 
-PY = "/usr/bin/python3"
 KEEP = 200_000  # characters of output kept
 
 
 class NoSandbox(Exception):
     pass
+
+
+@functools.lru_cache(maxsize=None)
+def python():
+    """The real Python. On a Mac /usr/bin/python3 only looks it up, which is slow or stuck inside the locked folder."""
+    if sys.platform == "darwin":
+        try:
+            p = subprocess.run(["/usr/bin/python3", "-c", "import sys; print(sys.executable)"], capture_output=True, text=True, timeout=60)
+            if p.returncode == 0 and os.path.isfile(p.stdout.strip()):
+                return p.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return "/usr/bin/python3"
 
 
 def _q(path):
@@ -33,7 +45,7 @@ def _mac(argv, folder):
         "(deny file-write*)(deny file-read-data %s)"
         "(allow file-read* file-read-data file-write* (subpath %s))"
         "(allow file-write* (literal \"/dev/null\"))" % (private, _q(folder)))
-    env = {"PATH": "/usr/bin:/bin", "HOME": folder, "TMPDIR": folder, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.path.dirname(python()) + ":/usr/bin:/bin", "HOME": folder, "TMPDIR": folder, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
     return ["/usr/bin/sandbox-exec", "-p", profile] + argv, env
 
 
@@ -90,7 +102,7 @@ def problem():
         return "Bubblewrap is missing. Install it, for example: sudo apt install bubblewrap"
     try:
         with tempfile.TemporaryDirectory() as t:
-            code, out = _run([PY, "-c", "import sys; assert sys.version_info >= (3, 9); print('fine')"], t, 20)
+            code, out = _run([python(), "-c", "import sys; assert sys.version_info >= (3, 9); print('fine')"], t, 20)
             if code or "fine" not in out:
                 return "Python 3.9 or newer did not run in the locked folder: " + out.strip()[-300:]
             with tempfile.NamedTemporaryFile(dir=os.path.dirname(DATA), prefix=".aichess-probe-") as f:

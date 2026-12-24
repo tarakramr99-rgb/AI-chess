@@ -193,9 +193,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(Game.new(Mock(), judge="computer").legal(), ["pawn"])
 
     def test_many_random_games_end_and_leave_elo_alone(self):
+        before = store.read(store.path("players.json"), {})
         for i in range(40):
             self.assertIn(play(Mock(i)).s["status"], ("checkmate", "stalemate"))
-        self.assertEqual(store.read(store.path("players.json"), {}), {})
+        self.assertEqual(store.read(store.path("players.json"), {}), before)
 
     def test_links_cannot_leak_files(self):
         g = Game.new(Mock(), judge="computer", sync=True)
