@@ -66,7 +66,7 @@ def tap(*texts, seconds=60):
         bar = find(ui, "Moves")  # what lies under the bar at the bottom cannot be tapped
         for t in texts:
             p = find(ui, t)
-            if p and not (bar and p[1] > bar[1] - 90):
+            if p and not (bar and p[1] > bar[1] - 90) and p[1] < 2200:  # 2400 high, with Android's own buttons at the bottom
                 if t not in ("You win!", "Stalemate"):
                     adb("shell", "input", "tap", str(p[0]), str(p[1]))
                 print("tapped" if t not in ("You win!", "Stalemate") else "reached", t, flush=True)
@@ -85,8 +85,13 @@ adb("shell", "am", "start", "-W", "-n", "org.aichess.game/.MainActivity")
 tap("Try it without AI", seconds=240)
 time.sleep(2)
 shot("start")
-tap("Start game")
-tap("Simple rules I can read")
+for _ in range(8):  # a tap can get lost while the page still scrolls: then tap again
+    if tap("Simple rules I can read", "Try it without AI", "Start game") == "Simple rules I can read":
+        break
+    time.sleep(3)
+else:
+    shot("stuck")
+    sys.exit("The game did not start")
 shot("question")
 tap("Send answer")
 last = ""
