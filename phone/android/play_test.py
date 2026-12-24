@@ -33,16 +33,17 @@ def tap(*texts, seconds=60):
     end, turn = time.time() + seconds, 0
     while time.time() < end:
         ui = screen()
+        bar = find(ui, "Moves")  # what lies under the bar at the bottom cannot be tapped
         for t in texts:
             p = find(ui, t)
-            if p:
+            if p and not (bar and p[1] > bar[1] - 90):
                 if t not in ("You win!", "Stalemate"):
                     adb("shell", "input", "tap", str(p[0]), str(p[1]))
                 print("tapped" if t not in ("You win!", "Stalemate") else "reached", t, flush=True)
                 return t
         turn += 1
-        if turn % 3 == 0:
-            adb("shell", "input", "swipe", "500", "1500", "500", "900" if turn % 2 else "2000", "200")
+        if turn % 2 == 0:  # look further down first, then go back up
+            adb("shell", "input", "swipe", "500", "1300", "500", "800" if turn % 16 < 9 else "1900", "200")
     shot("stuck")
     print(adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace")[-3000:])
     sys.exit("Not found on the screen: " + ", ".join(texts))

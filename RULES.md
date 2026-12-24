@@ -20,17 +20,22 @@
 These are the recommended models. You can choose others in Setup.
 
 ## The board
-The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces. Each piece still moves by the rules of chess. A rook can't push or jump over a pawn, so the pawn steps forward first and the rook follows. The column has no meaning, so no square is a wrong one. The row a piece aims for shows the stage of the work:
+The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces. Each piece still moves by the rules of chess. A rook can't push or jump over a pawn, so the pawn steps forward first and the rook follows. The column has no meaning, so no square is a wrong one. The rows show how far the work is:
 
 | Row | Stage |
 |---|---|
-| 4 | what do you want? |
-| 5 | know the data (or the code) |
-| 6 | write the program |
-| 7 | test it |
-| 8 | the king: final run |
+| 20% | what do you want? |
+| 40% | know the data (or the code) |
+| 60% | write the program |
+| 80% | test it |
+| 100% | the king: final run |
 
-**Bb5** means: bishop to column b, row 5. **h4 Rh3** means: a pawn made way, then the rook moved. The board shows the work; it doesn't decide which piece may go next.
+- **A piece moves up** when its move brings the work forward. Pawns only go as far as 20%.
+- **Pieces fall back** when something breaks, such as a failed final run, and dark rows come back. **40% ↓** in the move list means: back to 40%.
+- **Under each piece** is what it does: ask, search, read, write or bash (run a command).
+- **The king** hides on an unknown square of the last row.
+
+The percentage counts finished stages, not the time or code still needed. The board shows the work; it doesn't decide which piece may go next.
 
 ## Judging a move
 - **Clear:** you understood it. The score rises.

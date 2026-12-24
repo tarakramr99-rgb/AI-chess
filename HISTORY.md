@@ -72,8 +72,9 @@ So it separates careless from careful players. One game each cannot rank the two
 - Texts have a length limit, and old long outputs are shortened before they are read again. Both save tokens.
 - Advanced rules for every piece, enforced by the game and not by asking the AI nicely.
 - Codex, Gemini and OpenRouter as connections.
-- Pieces that move by the rules of chess, rows that show the stage of the work, sounds, confetti, and a faint king who fades while you repair.
+- Pieces that move by the rules of chess, sounds, confetti, and a faint king who fades while you repair.
 - A teacher who explains the finished game, move by move, with the better line and a small quiz.
+- Rows that show the progress from 0% to 100%, the tool under each piece, and pieces that fall back when something breaks.
 - Join a computer's game at any move.
 - Model health: tokens, calls, time and memory of every model, and tips for playing economically. It never counts for Elo, because then asking for an explanation would cost points.
 - A start page with three ways in: Play, Watch and Create.

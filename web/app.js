@@ -157,7 +157,7 @@ function rules() {
   <li>Say if it was <strong>clear</strong>, ask for a simpler explanation, or say it is <strong>not what you wanted</strong>. Then the piece is captured.</li>
   <li>The queen and the king wait for your OK before anything runs.</li><li>If the final run fails, White has three repair moves. After that it is stalemate. Nobody loses.</li>
   <li>At the end, explain the program in your own words to get your Elo.</li></ol></div>
-  <div class="card"><h2>The board</h2><p>The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces.</p><p style="margin-top:8px">Each piece still moves by the rules of chess. If a pawn is in the way, it steps forward first. <strong>The row shows the stage of the work.</strong> The column has no meaning, so no square is a wrong one.</p></div>
+  <div class="card"><h2>The board</h2><p>The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces.</p><p style="margin-top:8px">Each piece still moves by the rules of chess. If a pawn is in the way, it steps forward first. <strong>The rows show how far the work is, from 0% to 100%.</strong> When something breaks, the pieces fall back. The column has no meaning, so no square is a wrong one.</p><p style="margin-top:8px">Under each piece you see what it does: <strong>ask, search, read, write</strong> or <strong>bash</strong> (run a command). The king hides somewhere in the last row.</p></div>
   <div class="card"><h2>The score</h2><p>The bar beside the board is shared: high means you are both close to a working program that you understand.</p><p style="margin-top:8px"><strong>Mate in 3</strong> means at least three more moves are needed.</p><h2 style="margin-top:16px">The board</h2><p>Pieces move by the rules of chess. The <strong>row</strong> a piece aims for shows the stage of the work: 4 what you want, 5 know the data, 6 write the program, 7 test it, 8 the king. If a piece is shut in, a pawn steps aside first. Names such as <strong>Bb5</strong> mean: bishop to column b, row 5.</p><p style="margin-top:8px">The fog lifts as the work progresses. Asking for help never lowers your Elo. Hints cost a little.</p></div></div>`, 'How to play');
 }
 const dot = (n, ok) => `<b class="${ok ? 'done' : ''}">${ok ? '✓' : n}</b>`;
@@ -203,62 +203,106 @@ async function testAll() {
 
 /* ---------- board ---------- */
 let els = {};
-/* Pieces move by the real rules of chess. The row they aim for is the stage of the work: 4 your wish, 5 the data,
-   6 the program, 7 the test, 8 the king. If a piece is shut in, a pawn first makes way. */
-const LET = { pawn: '', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q' }, sq = (x, y) => 'abcdefgh'[x] + (y + 1);
-const STAGES = [['4', 'What do you want?'], ['5', 'Know the data'], ['6', 'Write the program'], ['7', 'Test it'], ['8', 'The king: final run']];
+/* Every step is a legal chess move. The rows show how far the work is: 20% your wish, 40% the data, 60% the program, 80% the test,
+   100% the king. A piece joins at the row of the work, moves up when its work succeeds, and everyone falls back when something breaks. */
+const PCT = ['0%', '', '10%', '20%', '40%', '60%', '80%', '100%'], TOOL = { pawn: 'ask', knight: 'search', bishop: 'read', rook: 'write', queen: 'bash', king: 'run' };
+const STAGES = [['20%', 'What do you want?'], ['40%', 'Know the data'], ['60%', 'Write the program'], ['80%', 'Test it'], ['100%', 'The king: final run']];
 const HOME = { rook: [0, 7], knight: [1, 6], bishop: [2, 5], queen: [3] };
 const DIAG = [[1, 1], [-1, 1], [1, -1], [-1, -1]], LINE = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+const spin = (text) => [...text].reduce((h, x) => (h * 31 + x.charCodeAt(0)) >>> 0, 7) % 8; // a column nobody can guess from the board
 function reach(q, c) {
-  const at = (x, y) => c.some((o) => o.a && o.x == x && o.y == y), on = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 7, out = [];
-  if (q.p == 'pawn') { if (q.y < 5 && !at(q.x, q.y + 1)) { if (q.y == 1 && !at(q.x, 3)) out.push([q.x, 3]); out.push([q.x, q.y + 1]); } return out; }
+  const at = (x, y) => c.some((o) => o.a && o != q && o.x == x && o.y == y), on = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 7, out = [];
+  if (q.p == 'pawn') { if (q.y < 3 && !at(q.x, q.y + 1)) out.push([q.x, q.y + 1]); if (q.y == 1 && out.length && !at(q.x, 3)) out.push([q.x, 3]); return out; }
   if (q.p == 'knight') return [[1, 2], [-1, 2], [2, 1], [-2, 1], [2, -1], [-2, -1], [1, -2], [-1, -2]].map(([a, b]) => [q.x + a, q.y + b]).filter(([x, y]) => on(x, y) && !at(x, y));
   for (const [a, b] of { bishop: DIAG, rook: LINE, queen: [...LINE, ...DIAG] }[q.p]) for (let x = q.x + a, y = q.y + b; on(x, y) && !at(x, y); x += a, y += b) out.push([x, y]);
   return out;
 }
-function choose(kind, c, row) { // the legal move that comes closest to the stage, fresh pieces first
-  let best = null;
-  for (const q of c) if (q.a && q.p == kind) for (const [x, y] of reach(q, c)) {
-    const cost = kind == 'pawn' ? (q.y > 1) * 20 + [6, 5, 2, 1, 0, 3, 4, 7][x] - (y == 3) : Math.abs(y - row) * 4 + Math.abs(x - 3.6) * .5 + !!q.moved * 1.5 + (y < q.y) * 5 + (y == q.y) * 1;
-    if (!best || cost < best.cost) best = { q, x, y, cost };
+function paths(q, c, row, most = 3) { // the cheapest way of up to three legal moves to a row, or as close to it as possible
+  const home = [q.x, q.y], seen = new Set([home + '']); let edge = [[]], best = null;
+  for (let n = 1; n <= most && edge.length; n++) {
+    const next = [];
+    for (const way of edge) {
+      [q.x, q.y] = way.at(-1) || home;
+      for (const to of reach(q, c)) if (!seen.has(to + '')) {
+        seen.add(to + ''); const w = [...way, to], cost = Math.abs(to[1] - row) * 20 + (to[1] > row) * 5 + n * 3 + Math.abs(to[0] - 3.6) * .5 + !to[0] * 2; // the first column holds the percentages
+        next.push(w); if (!best || cost < best.cost) best = { q, way: w, cost };
+      }
+    }
+    edge = next;
   }
-  return best;
+  [q.x, q.y] = home; return best;
 }
 function layout(moves) {
-  const c = [], name = {}; let last = null, stage = 0;
+  const c = [], name = {}; let last = null, stage = 0, steps = [];
   for (const p in HOME) for (const x of HOME[p]) c.push({ id: p + x, p, x, y: 0, a: 1 });
   for (let x = 0; x < 8; x++) c.push({ id: 'pawn' + x, p: 'pawn', x, y: 1, a: 1 });
-  const go = (b) => { const from = [b.q.x, b.q.y]; Object.assign(b.q, { x: b.x, y: b.y, moved: 1 }); return from; };
-  for (const m of moves) {
-    const row = Math.min(6, 3 + stage); stage = m.progress ?? stage;
-    if (m.piece == 'king') { last = null; name[m.n] = 'e8'; continue; }
-    if (!c.some((q) => q.p == m.piece && q.a)) { // all captured: a new one comes in on the first rows
-      const spots = [...(HOME[m.piece] || []).map((x) => [x, 0]), ...[0, 1, 2].flatMap((y) => [...Array(8).keys()].map((x) => [x, y]))], t = spots.find(([x, y]) => !c.some((o) => o.a && o.x == x && o.y == y)) || [4, 0];
-      c.push({ id: m.piece + 'r' + m.n, p: m.piece, x: t[0], y: t[1], a: 1 });
-    }
-    let b = choose(m.piece, c, row), way = '', gave = null;
-    if (!b) { // shut in: try every pawn step and keep the one that opens the best way
+  const go = (q, to) => { steps.push({ id: q.id, from: [q.x, q.y], to }); [q.x, q.y] = to; q.moved = 1; };
+  const travel = (all, row) => { // move one of these pieces to a row; if it is shut in, a pawn makes way first
+    const pick = () => all.map((q) => q.y == row ? { q, way: [], cost: q.moved ? 2 : 0 } : paths(q, c, row)).filter(Boolean).map((b) => ({ ...b, cost: b.cost + !!b.q.moved * 2 })).sort((a, b) => a.cost - b.cost)[0];
+    let b = pick();
+    if (!b || b.cost > 19) {
       let open = null;
-      for (const q of c.filter((o) => o.a && o.p == 'pawn')) for (const [x, y] of reach(q, c)) {
-        const old = [q.x, q.y]; [q.x, q.y] = [x, y]; const n = choose(m.piece, c, row); [q.x, q.y] = old;
-        if (n && (!open || n.cost < open.cost)) open = { q, x, y, cost: n.cost };
+      for (const w of c.filter((o) => o.a && o.p == 'pawn')) for (const to of reach(w, c)) {
+        const old = [w.x, w.y]; [w.x, w.y] = to; const n = pick(); [w.x, w.y] = old;
+        if (n && (!open || n.cost < open.cost)) open = { w, to, cost: n.cost };
       }
-      if (open) { go(open); gave = open.q; way = sq(open.x, open.y) + ' '; b = choose(m.piece, c, row); }
+      if (open && (!b || open.cost + 4 < b.cost)) { go(open.w, open.to); b = pick(); }
     }
-    const q = b ? b.q : c.find((o) => o.a && o.p == m.piece), from = b ? go(b) : [q.x, q.y];
-    name[m.n] = way + LET[m.piece] + sq(q.x, q.y);
-    last = { q, from, m, gave }; if (m.captured) q.a = 0;
+    b?.way.forEach((to) => go(b.q, to));
+    return b?.q;
+  };
+  for (const m of moves) {
+    const now = m.progress ?? stage; let q = null; steps = [];
+    if (m.piece != 'king') {
+      if (!c.some((o) => o.p == m.piece && o.a)) { // all captured: a new one comes in on the first rows
+        const spots = [...(HOME[m.piece] || []).map((x) => [x, 0]), ...[0, 1, 2].flatMap((y) => [...Array(8).keys()].map((x) => [x, y]))], t = spots.find(([x, y]) => !c.some((o) => o.a && o.x == x && o.y == y)) || [4, 0];
+        c.push({ id: m.piece + 'r' + m.n, p: m.piece, x: t[0], y: t[1], a: 1 });
+      }
+      const all = c.filter((o) => o.a && o.p == m.piece);
+      if (m.piece == 'pawn') { // a new question: one square forward, fresh pawns in the middle first
+        q = all.filter((o) => reach(o, c).length).sort((a, b) => (a.y - b.y) * 20 + [6, 5, 2, 1, 0, 3, 4, 7][a.x] - [6, 5, 2, 1, 0, 3, 4, 7][b.x])[0] || all[0];
+        const old = [q.x, q.y]; if (reach(q, c).length) go(q, [q.x, q.y + 1]);
+        if (now > stage && reach(q, c).length) go(q, [q.x, q.y + 1]);
+        last = { q, from: old, m };
+      } else {
+        const old = new Map(all.map((o) => [o, [o.x, o.y]]));
+        q = travel(all, 2 + stage); if (q && now > stage) travel([q], 2 + now);
+        q ||= all[0]; last = { q, from: old.get(q), m };
+      }
+    } else last = null;
+    // something broke: everyone in front falls back. A second round helps those who were blocked by the others.
+    for (let round = 0; now < stage && round < 3; round++) for (const o of c.filter((x) => x.a && x.p != 'pawn' && x.y > 2 + now).sort((a, b) => a.y - b.y)) {
+      const b = paths(o, c, round > 1 ? 0 : 2 + now, 3 + round); if (b && b.way.at(-1)[1] < o.y) b.way.forEach((to) => go(o, to));
+    }
+    if (q && m.captured) q.a = 0;
+    name[m.n] = m.piece == 'king' && m.exit === 0 ? '100%' : m.progress == null ? '' : `${now * 20}%${now < stage ? ' ↓' : ''}`;
+    stage = now;
   }
-  return { c, last, name, stage };
+  return { c, last, name, stage, steps };
+}
+let boardAt = {};
+/* Show the steps of the newest move one after another. */
+function march(id, upto, steps) {
+  const old = boardAt, from = old.id == id && old.upto == upto ? old.steps : old.id == id && old.upto == upto - 1 ? 0 : steps.length, fresh = steps.slice(from);
+  boardAt = { id, upto, steps: steps.length };
+  if (!fresh.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+  const each = Math.min(480, 2600 / fresh.length), total = each * fresh.length, at = ([x, y]) => `translate(${x * 100}%,${(7 - y) * 100}%)`;
+  for (const pid of new Set(fresh.map((x) => x.id))) {
+    const mine = fresh.map((x, i) => [x, i]).filter(([x]) => x.id == pid), frames = [{ offset: 0, transform: at(mine[0][0].from) }];
+    for (const [x, i] of mine) frames.push({ offset: i / fresh.length, transform: at(x.from), easing: 'ease-in-out' }, { offset: (i + .9) / fresh.length, transform: at(x.to) });
+    frames.push({ offset: 1, transform: at(mine.at(-1)[0].to) });
+    els[pid]?.animate(frames, { duration: total });
+  }
+  return total;
 }
 function board() {
-  const upto = sel ?? s.moves.length, moves = s.moves.slice(0, upto), { c, last, stage } = layout(moves), B = $('board'), at = (x, y) => `translate(${x * 100}%,${(7 - y) * 100}%)`;
+  const upto = sel ?? s.moves.length, moves = s.moves.slice(0, upto), { c, last, stage, steps } = layout(moves), kingAt = 1 + spin(s.id) % 7, B = $('board'), at = (x, y) => `translate(${x * 100}%,${(7 - y) * 100}%)`;
   if (!B.children.length) {
     let h = '';
-    for (let i = 0; i < 8; i++) h += `<span class="co" style="left:${i * 12.5 + 10.6}%;bottom:0;color:${i % 2 ? 'var(--dark)' : 'var(--light)'}">${'abcdefgh'[i]}</span><span class="co" style="left:.6%;top:${i * 12.5 + .3}%;color:${i % 2 ? 'var(--light)' : 'var(--dark)'}">${8 - i}</span>`;
+    for (let i = 0; i < 8; i++) h += `<span class="co" style="left:.6%;top:${i * 12.5 + .3}%;color:${i % 2 ? '#fff' : '#3d5228'}">${PCT[7 - i]}</span>`;
     h += '<i class="hl" id="h1"></i><i class="hl" id="h2"></i>';
     for (let y = 4; y < 8; y++) h += `<i class="fog" data-y="${y}" style="width:100%;top:${(7 - y) * 12.5}%"></i>`;
-    B.innerHTML = h + `<div id="q" style="transform:${at(4, 7)}">?</div>`; els = {};
+    B.innerHTML = h + `<div id="q">${'<span>?</span>'.repeat(8)}</div>`; els = {};
   }
   $('stages').innerHTML = STAGES.map(([n, x], i) => `<li class="${i < stage || s.status == 'checkmate' && !sel ? 'done' : i == stage ? 'now' : ''}"><b>${n}</b>${s.own && i == 1 ? 'Know the code' : s.own && i == 2 ? 'Change the code' : x}</li>`).join('');
   const won = s.status == 'checkmate' && upto == s.moves.length, prog = won ? 4 : moves.at(-1)?.progress ?? moves.at(-2)?.progress ?? 0;
@@ -268,13 +312,14 @@ function board() {
   for (const q of c) {
     let e = els[q.id];
     if (!e) { e = els[q.id] = document.createElement('div'); e.className = 'p'; B.append(e); }
-    e.style.transitionDelay = last?.gave && last.q == q ? '.75s' : ''; // the pawn makes way first, only then the piece moves
     e.style.transform = at(q.x, q.y);
     const now = last && last.q == q, g = now && last.m.advice?.quality;
     e.className = 'p' + (q.a ? '' : ' gone') + (now ? ' now' : '');
-    const html = icon(q.p) + (g ? `<span class="badge ${g}">${MARK[g]}</span>` : '');
+    const html = icon(q.p) + `<b class="tool">${TOOL[q.p]}</b>` + (g ? `<span class="badge ${g}">${MARK[g]}</span>` : '');
     if (e.dataset.h != html) { e.innerHTML = html; e.dataset.h = html; }
   }
+  const time = march(s.id, upto, steps);
+  if (time && last && !last.q.a) els[last.q.id].style.transitionDelay = time + 'ms'; // it is captured only after it has moved
   $('h1').hidden = $('h2').hidden = !last;
   if (last) { $('h1').style.transform = at(...last.from); $('h2').style.transform = at(last.q.x, last.q.y); }
   // A failed final run: a faint king shows where he should have been. He fades as the repairs run out.
@@ -284,11 +329,12 @@ function board() {
   if (!ghost) $('ghost')?.remove();
   else {
     let G = $('ghost');
-    if (!G) { G = document.createElement('div'); G.id = 'ghost'; G.innerHTML = icon('king') + '<span>no king yet</span>'; G.style.transform = at(4, 7); B.append(G); }
+    if (!G) { G = document.createElement('div'); G.id = 'ghost'; G.innerHTML = icon('king') + '<span>no king yet</span>'; B.append(G); }
     G.style.setProperty('--faint', lost ? 0 : .22 + .11 * left); G.classList.toggle('seek', seek); G.classList.toggle('lost', lost);
+    G.style.transform = at(1 + (kingAt + spin(s.id + failed.length) % 6) % 7, 7); // he only seemed to be here
     if (G.dataset.n != failed.length) { G.dataset.n = failed.length; G.classList.remove('miss'); void G.offsetWidth; G.classList.add('miss'); }
   }
-  if (won) { const k = document.createElement('div'); k.id = 'k'; k.style.setProperty('--at', at(4, 7)); k.style.transform = at(4, 7); k.innerHTML = icon('king'); B.append(k); }
+  if (won) { const k = document.createElement('div'); k.id = 'k'; k.style.setProperty('--at', at(kingAt, 7)); k.style.transform = at(kingAt, 7); k.innerHTML = icon('king'); B.append(k); }
   B.setAttribute('aria-label', won ? 'Board: the king is found' : `Board after ${upto} moves, the king is still hidden`);
   const ev = moves.length ? [...moves].reverse().find((m) => m.eval != null)?.eval ?? 0 : 0;
   $('fill').style.height = 50 + ev * 5 + '%'; $('ev').textContent = won ? '#' : Math.abs(ev).toFixed(1); $('ev').className = ev < 0 ? 'neg' : ''; $('bar').setAttribute('aria-label', `Shared score ${ev}`);

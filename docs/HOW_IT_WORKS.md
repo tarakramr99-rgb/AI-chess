@@ -59,7 +59,7 @@ For your own project, [builder.md](../aichess/prompts/builder.md) turns your wor
 You can read and change every text in the game under **Create > Choose what each piece may do**, or in the files. The texts guide the models. The limits are in the code (`rules.py`, `pieces.py`, `sandbox.py`), so a changed text can't unlock anything.
 
 ## The board
-The board is a picture of the work. A move aims for the row of its stage: 4 what you want, 5 know the data, 6 write the program, 7 test it, 8 the king. `choose()` takes the legal chess move that comes closest. If a piece is shut in, a pawn makes way first, so **h4 Rh3** is one step of the game. Which column a piece lands on has no meaning yet.
+The board is a picture of the work. Its rows are the progress: 20% what you want, 40% know the data, 60% write the program, 80% test it, 100% the king. `layout()` lets a piece join at the current row, move up when its work succeeds, and sends everyone back when progress is lost. `paths()` finds up to three legal chess moves for that, or a few more when falling back, and a pawn makes way when a piece is shut in. `march()` shows these steps one after another. Columns have no meaning.
 
 ## Your own goal
 In a game on your own code the king stands for what you want to reach. He is found when all your commands succeed **and** you tick every point on your list. The engine says what it sees for each point, but only you decide. The next game can start from there, and its patch holds all changes since the first one.

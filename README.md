@@ -23,7 +23,7 @@ You don't need to know how to code. Play on a computer or phone, with the AI you
 | <img src="docs/pieces/queen.svg" width="34" alt=""> | Queen | runs a command, if you allow it |
 | <img src="docs/pieces/king.svg" width="34" alt=""> | King | the goal: he is found when every check passes |
 
-Pieces move by the rules of chess, and the row they aim for shows the stage of the work. If the final run fails, you see where the king should have been and get three repairs. Then it is stalemate: nobody loses. All rules: [RULES.md](RULES.md)
+Pieces move by the rules of chess, and the rows show the progress from 0% to 100%. If something breaks, they fall back. If the final run fails, the king was not there, and you get three repairs. After that it is stalemate: nobody loses. All rules: [RULES.md](RULES.md)
 
 ## Install
 
