@@ -397,6 +397,29 @@ async function loadFiles() {
   if (!files.some((f) => f.name == fileName)) fileName = files[0]?.name || '';
   code();
 }
+/* The rows of a CSV or TSV file as { n: line number, c: cells }, or null if it is not a clean table. */
+function cells(text, sep) {
+  const rows = []; let row = [], cell = '', quoted = false, line = 1, from = 1;
+  const end = () => { row.push(cell); if (row.length > 1 || row[0]) rows.push({ n: from, c: row }); row = []; cell = ''; from = line; };
+  for (let i = 0; i < text.length; i++) {
+    const x = text[i];
+    if (x == '\n') line++;
+    if (quoted) { if (x != '"') cell += x; else if (text[i + 1] == '"') { cell += x; i++; } else quoted = false; }
+    else if (x == '"' && !cell) quoted = true;
+    else if (x == sep) { row.push(cell); cell = ''; }
+    else if (x == '\n') end();
+    else if (x != '\r') cell += x;
+  }
+  if (cell || row.length) end();
+  const w = rows[0]?.c.length;
+  return !quoted && w > 1 && rows.every((r) => r.c.length == w) ? rows : null;
+}
+function table(rows, mark) {
+  const w = rows[0].c.length, shown = Math.min(rows.length, 1500, Math.max(Math.floor(20000 / w), 40, rows.findLastIndex((r) => mark[r.n]) + 20)); // a wide table with every row would be slow
+  const num = rows[0].c.map((_, i) => rows.slice(1, 200).every((r) => !r.c[i] || !isNaN(r.c[i])));
+  const tr = (r, tag) => `<tr class="${mark[r.n] || ''}" data-n="${r.n}"><th scope="row">${r.n}</th>${r.c.map((x, i) => `<${tag}${num[i] ? ' class="num"' : ''}>${x ? esc(x) : tag == 'td' ? '<i>empty</i>' : ''}</${tag}>`).join('')}</tr>`;
+  return `<table class="data"><thead>${tr(rows[0], 'th')}</thead><tbody>${rows.slice(1, shown).map((r) => tr(r, 'td')).join('')}</tbody></table><p class="dim">${rows.length - 1} rows, ${w} columns.${shown < rows.length ? ` The first ${shown - 1} rows are shown.` : ''}</p>`;
+}
 function code() {
   const f = files?.find((x) => x.name == fileName), m = picked(), C = $('code');
   $('files').innerHTML = (files || []).map((x) => `<button role="tab" aria-selected="${x == f}" class="${x == f ? 'on' : ''}" data-file="${esc(x.name)}">${esc(x.name)}</button>`).join('') + (more_files.length ? `<select id="morefiles" aria-label="Other files"><option value="">Other files…</option>${more_files.map((n) => `<option>${esc(n)}</option>`).join('')}</select>` : '');
@@ -405,6 +428,12 @@ function code() {
   if (m?.piece == 'rook') f.changed.forEach((n) => (mark[n] = 'ch'));
   if (m?.piece == 'bishop' && m.args.file == f.name) for (let i = 0; i < Math.min(60, m.args.count); i++) mark[Math.max(1, m.args.start) + i] = 'rd';
   if (m?.piece == 'knight') for (const h of (m.output || '').matchAll(/^([^:\n]+):(\d+): /gm)) if (h[1] == f.name) mark[h[2]] = 'rd';
+  const rows = /\.[ct]sv$/i.test(f.name) && cells(f.text, /\.tsv$/i.test(f.name) ? '\t' : ',');
+  if (rows) {
+    C.innerHTML = table(rows, mark);
+    const at = C.querySelector('tbody .rd, tbody .ch');
+    C.scrollLeft = 0; C.scrollTop = at ? Math.max(0, at.offsetTop - 70) : 0; return;
+  }
   const all = paint(f.text, f.name.endsWith('.py')), first = Math.min(...Object.keys(mark).map(Number));
   C.innerHTML = all.slice(0, 1500).map((l, i) => `<div class="l ${mark[i + 1] || ''}" data-n="${i + 1}"><span>${l || ' '}</span></div>`).join('') + (all.length > 1500 ? '<p class="dim">Only the first 1,500 lines are shown.</p>' : '');
   C.scrollTop = isFinite(first) ? Math.max(0, C.children[first - 1]?.offsetTop - C.offsetTop - 40) : 0;

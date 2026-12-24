@@ -111,6 +111,7 @@ So it separates careless from careful players. One game each cannot rank the two
 
 **An engine that learns**
 - The plan was a thousand games between computers. One real game costs about half a dollar, so the engine first learns from the games people play anyway, for free. Training by computers is optional and has a cost limit.
+- CSV files are shown as a table instead of raw text.
 - A Back button and the browser's own Back work on every page, and half-written text is kept.
 - Every third training game plays without the engine's advice. Without that comparison nobody could say whether it helps.
 
