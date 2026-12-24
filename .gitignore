@@ -4,3 +4,6 @@ __pycache__/
 data/
 my-games.json
 inbox/
+.wrangler/
+dist/
+site/

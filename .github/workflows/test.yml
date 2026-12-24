@@ -1,7 +1,10 @@
 name: Tests
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -11,9 +14,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -21,10 +26,60 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq bubblewrap
-          # Ubuntu 24.04 blocks bubblewrap for normal users unless this is allowed
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # the same step as in the README, so that it is tested
+          sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor
       - run: /usr/bin/python3 -m unittest tests.test_rules -v
+      - run: /usr/bin/python3 -m unittest tests.test_custom -v
       - run: /usr/bin/python3 -m unittest tests.test_models -v
       - run: /usr/bin/python3 -m unittest tests.test_cloud -v
       - run: node --no-warnings collector/test.mjs
-      - run: node --check web/app.js
+      - run: node tests/board.mjs
+      - name: The recorded demos and piece pictures are up to date
+        run: |
+          python3 tools/make_pieces.py && git diff --exit-code docs/pieces docs/banner.svg
+          python3 tools/make_demo.py && git diff --exit-code web/demo.json
+      - name: The Linux download, unpacked and played
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/package.py 0.0.0 out
+          mkdir "unpacked here" && tar -xzf out/*-linux.tar.gz -C "unpacked here"
+          "unpacked here/AI-chess/start-linux.sh" --mock --no-browser &
+          python3 tools/smoke.py
+      - name: The Mac download, opened and started
+        if: runner.os == 'macOS'
+        run: |
+          python3 tools/package.py 0.0.0 out
+          hdiutil attach -quiet -mountpoint "$RUNNER_TEMP/dmg" out/*-mac.dmg
+          bash tools/test_mac_app.sh "$RUNNER_TEMP/dmg/AI-chess.app"
+      - name: The phone version in Chrome
+        run: |
+          python3 phone/build.py
+          node tests/phone.mjs
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux inside Windows (WSL)
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = 1
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl --set-default Ubuntu-24.04
+          wsl -u root -- bash -c "apt-get update -q && apt-get install -yq python3 bubblewrap"
+          wsl -u root -- useradd -m player
+          wsl --manage Ubuntu-24.04 --set-default-user player
+          wsl -- bash -c "whoami; uname -r; bwrap --version"
+      - name: The Windows download, unpacked and played
+        shell: pwsh
+        run: |
+          python tools/package.py 0.0.0 out
+          Expand-Archive (Get-Item out/*-windows.zip) "unpacked here"
+          $p = Start-Process cmd -ArgumentList '/c', '"unpacked here\AI-chess\start-windows.bat" --mock' -PassThru -RedirectStandardOutput game.txt -RedirectStandardError errors.txt
+          python tools/smoke.py http://localhost:8770
+          $code = $LASTEXITCODE
+          Get-Content game.txt, errors.txt
+          exit $code
