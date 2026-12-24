@@ -16,6 +16,7 @@ const Phone = (() => {
     if (data.trouble) return fail(data.trouble);
     const w = waiting[data.id]; delete waiting[data.id];
     if (data.error) w.no(Error(data.error)); else w.ok(data.ok);
+    if (data.ok?.phone && data.ok.problems) try { localStorage.first = JSON.stringify({ version: window.FIRST.version, home: data.ok }); } catch { /* full: the next start shows an older menu for a moment */ }
   };
   engine.onerror = (e) => fail('The game could not start on this device. Update your browser or Android System WebView. ' + (e.message || ''));
   if ('serviceWorker' in navigator && location.protocol == 'https:' && !location.hostname.endsWith('.invalid')) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -29,5 +30,17 @@ const Phone = (() => {
   }
   document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="/api/"]'); if (a) { e.preventDefault(); text(a).catch(fail); } });
   const call = (path, body) => new Promise((ok, no) => { waiting[++n] = { ok, no }; engine.postMessage({ id: n, path, body }); });
+  /* The engine needs a few seconds to load. Until then the menu is the one from last time, or that of a new player. */
+  const about = (h) => JSON.stringify([h.problems, h.board, h.custom_rules, h.setup.practice, h.setup.ready]);
+  let early = window.FIRST.home, awake = false;
+  try { const old = JSON.parse(localStorage.first); if (old.version == window.FIRST.version) early = old.home; } catch { /* the first visit */ }
+  call.first = () => (awake ? null : structuredClone(early));
+  const note = document.createElement('p'); note.id = 'wake'; note.setAttribute('role', 'status'); note.textContent = 'Loading the game engine…'; document.body.append(note);
+  call('/api/home').then(async (h) => {
+    awake = true;
+    if (place?.name != 'start' || s || busy || about(h) == about(early)) return;
+    const typed = ['name', 'level', 'prob'].map((k) => [k, $(k)?.value]), y = scrollY; // the menu was out of date
+    await start(); for (const [k, v] of typed) if (v != null && $(k)) $(k).value = v; what(); scrollTo(0, y);
+  }).catch((e) => fail(e)).finally(() => note.remove());
   return call;
 })();

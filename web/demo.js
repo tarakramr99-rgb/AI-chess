@@ -4,10 +4,9 @@
 const Demo = (() => {
   let games, kind = '', at = 0, timer, paused = false, paging = false, before = null, run = 0;
   const canned = (path) => paging ? (games[kind]?.frames[at]?.api || {})[path.split('?')[0]] || games[kind]?.api[path.split('?')[0]] : null;
-  const bar = () => {
-    let b = $('demobar');
-    if (!b) { b = document.createElement('div'); b.id = 'demobar'; document.body.append(b); }
-    b.innerHTML = shown().map(([k, g]) => `<button data-demo="${k}" class="${k == kind ? 'on' : ''}">${esc(g.title)}</button>`).join('') + `<button data-demo="pause">${paused ? 'Continue' : 'Pause'}</button><button data-go="start">Close</button>`;
+  const bar = () => { // two small buttons at the top, so that the screen stays free
+    $('demobar').hidden = false;
+    $('demobar').innerHTML = `<button data-demo="pause">${paused ? 'Continue' : 'Pause'}</button><button data-demo="exit">Exit<span class="wide"> demo</span></button>`;
   };
   const shown = () => Object.entries(games).filter(([k]) => k != 'create' || !window.PHONE);
   const mark = (q, c) => { document.querySelectorAll('.' + c).forEach((x) => x.classList.remove(c)); const x = q && document.querySelector(q); x?.classList.add(c); return x; };
@@ -55,9 +54,10 @@ const Demo = (() => {
   function stop() {
     clearTimeout(timer); run++; kind = ''; lock(false);
     if (before) { ({ home, set, adv, who, pick, ownRules } = before); before = null; offers = {}; }
-    $('demobar')?.remove(); $('caption').hidden = true; }
+    $('demobar').hidden = true; $('caption').hidden = true; }
   function press(what) {
     if (what == 'skip') { at++; return step(); }
+    if (what == 'exit') { stop(); who = 'pc'; return start().catch(fail); } // back to the list of demos
     if (what != 'pause') return play(what);
     paused = !paused; bar(); clearTimeout(timer); if (!paused) next();
   }

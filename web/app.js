@@ -90,7 +90,7 @@ async function publish() {
 const pieceList = () => `<div class="pieces">${Object.keys(ABOUT).map((p) => `${icon(p)}<div><strong>${p[0].toUpperCase() + p.slice(1)}</strong> ${ABOUT[p]}</div>`).join('')}</div>`;
 const MODES = { me: ['pawn', 'Play', 'Safe standard rules. Just start.'], pc: ['knight', 'Watch', 'See demos, or a computer play.'], make: ['rook', 'Create', 'Your own code, rules and models.'] };
 async function start() {
-  home = await get('/api/home');
+  home = window.PHONE && Phone.first() || await get('/api/home'); // on a phone the menu is there before the engine
   $('quit').hidden = !home.app;
   const st = home.setup, ready = st.practice || st.ready;
   page(`<div class="two"><div><h1>Find the missing king</h1><p class="lead">An AI solves a coding problem in front of you, one chess move at a time. You decide where it goes.</p>

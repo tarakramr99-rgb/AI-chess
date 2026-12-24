@@ -100,9 +100,9 @@ dialog.text{width:min(720px,94vw);max-height:88vh;background:var(--pane);color:v
 @keyframes seek{from{scale:.85;opacity:.45}to{scale:1.2;opacity:1}}
 .clock{display:flex;align-items:center;gap:4px}.clock i{width:9px;height:9px;border-radius:50%;border:1.5px solid #fff}.clock i.on{background:#fff}
 #caption{margin:0 0 8px;background:var(--gold);color:#26221b;font-weight:600;border-radius:7px;padding:8px 12px;min-height:40px}
-#demobar{position:fixed;left:50%;bottom:14px;translate:-50% 0;z-index:15;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;background:#15130fe6;border-radius:12px;padding:8px;width:max-content;max-width:96vw}#demobar button.on{background:var(--go2);border-color:#3f6720}
+#demobar{display:flex;gap:6px;flex:none}#demobar[hidden]{display:none}#demobar button{padding:4px 12px;font-size:14px;white-space:nowrap}#demobar button:first-child{min-width:86px}
 .pressed{outline:3px solid var(--gold)!important;outline-offset:2px;animation:press .45s 2 alternate}@keyframes press{to{scale:.95}}
-@media(max-width:760px){#demobar{bottom:62px}}
+@media(max-width:960px){#demobar .wide,#stopnow .wide{display:none}#top:has(#demobar:not([hidden])) nav [data-go]{display:none}}
 .points{border:1px solid var(--line,#4a463f);border-radius:8px;margin:10px 0;padding:6px 12px 10px}.points legend{font-weight:600;padding:0 6px}.points .ck{align-items:flex-start;margin:8px 0}.points small{display:block;font-size:13px}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.modes button{display:grid;justify-items:center;gap:2px;padding:12px 8px;font-weight:400;text-align:center;align-content:start}.modes svg{width:46px;height:46px}.modes strong{font-size:17px}.modes span{font-size:13px;color:var(--dim)}.modes .on{background:var(--go2);border-color:#3f6720}.modes .on span{color:#fff}
 #health{margin:12px 0 0 32px;background:var(--pane);border-radius:8px;padding:8px 12px;font-size:14px}#health summary i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--go);margin:0 6px 0 4px}#health summary i.warn{background:var(--gold)}#health p{margin:6px 0}#health td,#health th{padding:4px 8px 4px 0;font-size:13px}
@@ -172,6 +172,7 @@ a.btn{display:inline-block;text-decoration:none}
 #top nav,#top .logo{white-space:nowrap;flex:none}#where{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #stopnow{padding:4px 10px;font-size:13px;white-space:nowrap}#stopnow[hidden]{display:none}.ev{margin:8px 0;max-width:420px}
 .elos .ev{max-width:560px;width:100%}
-#caption.float{position:fixed;left:50%;translate:-50% 0;bottom:78px;z-index:14;width:max-content;max-width:min(720px,92vw);box-shadow:0 6px 24px #000a;margin:0}
+#caption.float{position:fixed;left:50%;translate:-50% 0;bottom:24px;z-index:14;width:max-content;max-width:min(720px,92vw);box-shadow:0 6px 24px #000a;margin:0}
 @media(max-width:760px){#stopnow .wide{display:none}#top nav button{padding:6px 7px}}
 @media(max-width:400px){#top:has(#stopnow:not([hidden])) .logo{display:none}#top nav button{padding:6px 5px}} /* the arrow leads back, so the small knight makes room */
+#wake{position:fixed;left:50%;translate:-50% 0;bottom:18px;z-index:16;background:#15130fe6;border:1px solid var(--gold);border-radius:20px;padding:7px 16px;font-size:14px;width:max-content;max-width:92vw;animation:wake .3s 1s both}@keyframes wake{from{opacity:0}}

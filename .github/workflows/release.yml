@@ -16,7 +16,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a tag like v3.0.0"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a tag like v1.0.0"; exit 1; }
           echo "number=${TAG#v}" >> "$GITHUB_OUTPUT"
   android:
     needs: version

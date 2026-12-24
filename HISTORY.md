@@ -2,7 +2,7 @@
 
 One entry per working session: what was wanted, what changed, what we learned. Small changes are in the Git commits.
 
-## 2026-12-24: the idea and version 1
+## 2026-12-24: the idea and a first try
 **The idea.** Make AI coding understandable by turning it into chess. Haiku pawns ask questions, Sonnet pieces make tool calls, the queen is bash, and the king is the final run. Opus plays White. The human plays Black without pieces and judges how clear each move is. The king has vanished, and he is found when the program passes every check. After a failed run there are three repair moves; if the king then fails again it is stalemate. Nobody loses.
 
 **Added during the same talk**
@@ -61,7 +61,7 @@ So it separates careless from careful players. One game each cannot rank the two
 - A command could leave a link to a private file that would later be shown or shared. Links are now refused everywhere.
 - Clicking through still earned a little Elo. Checkmate now counts only as far as the player took part.
 
-## 2026-12-24, version 3: a real game, on every device
+## 2026-12-24, part 4: a real game, on every device
 **Wanted.** Something to share with friends: files to download for every system and the phone, more AI services, more problems, your own rules and your own code, and the feel of a real game. Free and open source.
 
 **Built**
@@ -95,7 +95,7 @@ So it separates careless from careful players. One game each cannot rank the two
 - After a failed final run the "captured" sound drowned out the "no king" sound.
 
 **What the last review found**
-- Two Opus reviewers tried to break version 3 before it went public. One looked for security holes, one played hundreds of random games.
+- Two Opus reviewers tried to break the game before it went public. One looked for security holes, one played hundreds of random games.
 - **A command could reach files outside its folder** by swapping a folder for a link at the right millisecond. Every folder on the way is now opened by itself, so a swap leads nowhere. A test repeats the attack.
 - **A command could read the settings of other programs on a Mac,** which can hold keys. Other programs are now invisible.
 - Programs could keep running after their move, a clever search pattern could freeze the game, and `Tests/a.py` got around the protection of `tests/a.py`.
@@ -123,7 +123,7 @@ So it separates careless from careful players. One game each cannot rank the two
 - **The dollar limit of the training did nothing with API keys,** because only Claude Code tells its price. Other services are now counted with a high guess.
 - A long nonsense reply from an AI service could freeze the game, and a very slow one could hold it for hours. Both are now cut off.
 - Saved games could be read by other people on the same computer. They are now private.
-- A web page for iPhones is ready but not released: other pages at the same web address could read what it saves. Until it has its own address, it forgets the API key when it is closed. Version 3 is for Mac, Windows, Linux and Android.
+- A web page for iPhones is ready but not released: other pages at the same web address could read what it saves. Until it has its own address, it forgets the API key when it is closed. The first release is for Mac, Windows, Linux and Android.
 - A key pasted into an answer, or left inside a loaded file, is recognised and never sent to a model.
 - On a Mac, a command can no longer find out which files exist in the home folder.
 - Players are now told before their first real game what leaves their device and what nobody here can control. The full list is in PRIVACY.md.
@@ -142,3 +142,21 @@ So it separates careless from careful players. One game each cannot rank the two
 - On phones, choosing an answer opened the keyboard, which covered "Send answer", and "End" pushed "Setup" off the screen. The Android test found both.
 - Past games can be opened and reviewed.
 - About 8,000 strange requests against the new parts found one weak spot (a model role of the wrong kind), now fixed. Folders that hold keys, such as `.ssh`, can no longer be chosen as a project.
+- On Android the menu is there at once. Before, the screen stayed empty until the game engine had loaded. Found on the first real phone.
+- A demo has two small buttons at the top, **Pause** and **Exit**, instead of a bar over the game. Exit leads back to the list of demos.
+
+## 1.0.0: the first public version
+**AI-chess** shows how an AI writes a program, one chess move at a time. Pawns ask, knights search, bishops read, rooks write, the queen runs commands, and the king is the final test. You answer, judge and decide.
+
+- **Play** three problems: Titanic, house prices and handwritten digits. **Practice mode is free** and needs no AI.
+- **Watch** recorded demos, or let a computer play.
+- **Create** your own game from an idea or your own code, with your own rules and models.
+- **Learn** from grades, a teacher and an Elo rating, and send wins to a public leaderboard.
+- Works with Claude Code, Codex, API keys from Anthropic, OpenAI, Gemini and OpenRouter, and models on your own computer. On Android: API keys only.
+
+**Downloads:** `.dmg` for Mac, `.zip` for Windows, `.tar.gz` for Linux, `.apk` for Android 8 or newer. The README explains the first start on each.
+
+**Good to know**
+- AI services bill you themselves. Set a spending limit there.
+- Real games were tested with Claude Code. Codex and the API keys were tested with stand-ins only, so please report what you see.
+- The apps are not signed by Apple or Microsoft, so your computer asks before the first start.

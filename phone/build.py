@@ -7,6 +7,8 @@ import io
 import json
 import os
 import shutil
+import tempfile
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -50,11 +52,28 @@ def app_zip():
     return out.getvalue()
 
 
+FIRST = """import json, sys
+sys.path[:0] = sys.argv[1:]
+import engine
+home = json.loads(engine.attempt(json.dumps({"path": "/api/home", "body": None, "job": "x", "answers": []})))["ok"]
+home["setup"].update(data="/keep/data", claude=False, codex=False, system="phone")  # nothing about the computer that builds it
+print(json.dumps(home))"""
+
+
+def first_menu(version):
+    """The start page of a new player. The app shows it at once, while the engine is still loading."""
+    with tempfile.TemporaryDirectory() as d:
+        env = {**os.environ, "AICHESS_DATA": os.path.join(d, "data"), "AICHESS_CONFIG": os.path.join(d, "settings.json"), "PYTHONDONTWRITEBYTECODE": "1"}
+        home = subprocess.run([sys.executable, "-c", FIRST, HERE, ROOT], env=env, check=True, capture_output=True, text=True).stdout.strip()
+    return ("window.FIRST = {version: %s, home: %s};\n" % (json.dumps(version), home)).encode()
+
+
 def main(out):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, "py"))
     files = {"py/" + n: b for n, b in pyodide().items()}
     files["app.zip"] = app_zip()
+    files["first.js"] = first_menu(hashlib.sha256(files["app.zip"]).hexdigest()[:12])
     for n in ("style.css", "app.js", "fun.js", "demo.js", "demo.json", "icon.svg"):
         with open(os.path.join(ROOT, "web", n), "rb") as f:
             files[n] = f.read()
@@ -71,7 +90,7 @@ def main(out):
     for a, b in (('href="/', 'href="./'), ('src="/', 'src="./'), ("<title>", '<meta http-equiv="Content-Security-Policy" content="%s">\n<title>' % csp),
                  ("</head>", '<link rel="manifest" href="./manifest.json">\n<link rel="apple-touch-icon" href="./icon-180.png">\n'
                              '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="theme-color" content="#262421">\n</head>'),
-                 ('<script src="./app.js">', '<script src="./phone.js"></script>\n<script src="./app.js">')):
+                 ('<script src="./app.js">', '<script src="./first.js"></script>\n<script src="./phone.js"></script>\n<script src="./app.js">')):
         assert a in page, a
         page = page.replace(a, b)
     files["index.html"] = page.encode()

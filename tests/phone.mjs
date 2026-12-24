@@ -37,10 +37,12 @@ const service = async (q, r) => {
   if (mode == 'broken') return q.socket.destroy();
   r.writeHead(200, head); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(fill(f.json_schema.schema)) } }], usage: { prompt_tokens: 9, completion_tokens: 9 } }));
 };
-const server = http.createServer((q, r) => {
+let slow = 4000; // the first start is as slow as on a phone
+const server = http.createServer(async (q, r) => {
   if (q.url.startsWith('/v1/')) return service(q, r);
   const n = q.url.split('?')[0].slice(1) || 'index.html', probe = n == 'probe.html', f = path.join(ROOT, probe ? 'runner.html' : n);
   if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  if (n == 'app.zip' && slow) { const ms = slow; slow = 0; await wait(ms); }
   r.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream' });
   r.end(probe ? fs.readFileSync(f, 'utf8') + ATTACK.replaceAll('PORT', server.address().port) : fs.readFileSync(f));
 }).listen(0, '127.0.0.1');
@@ -64,7 +66,15 @@ const check = (name, ok, more = '') => { console.log(ok ? 'ok    ' : 'FAILED', n
 await cmd('Runtime.enable');
 await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
 await cmd('Page.navigate', { url });
-await until("!!document.querySelector('[data-practice]')");
+const opened = Date.now(); await until("typeof Demo == 'object' && !!document.querySelector('[data-practice]')");
+check('the menu is there before the engine', Date.now() - opened < 2500 && await ev("!!$('wake')"), Date.now() - opened + ' ms');
+await ev("document.querySelector('[data-who=pc]').click(); document.querySelector('[data-demo=win]').click()"); await until("s?.demo");
+check('a demo plays while the engine loads, with its buttons at the top', await ev("!!$('wake') && $('demobar').getBoundingClientRect().bottom < 60 && $('demobar').getBoundingClientRect().right <= $('sound').getBoundingClientRect().left && document.documentElement.scrollWidth <= innerWidth"));
+await ev("document.querySelector('[data-demo=pause]').click()"); const paused = await ev("document.querySelector('[data-demo=pause]').textContent");
+await ev("document.querySelector('[data-demo=exit]').click()"); await until("!$('page').hidden");
+check('Exit leads back to the list of demos', paused == 'Continue' && await ev("$('demobar').hidden && !document.querySelector('[data-for=pc]').hidden"));
+await ev("document.querySelector('[data-who=me]').click(); $('name').value = 'Ann'"); await until("!$('wake')");
+check('the menu stays as it was when the engine is ready', await ev("$('name').value") == 'Ann');
 await ev("api('/api/practice', { on: true })");
 await ev('start()');
 await ev("$('prob').value = 'digits'; $('new').click()");
