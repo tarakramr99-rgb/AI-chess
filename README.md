@@ -15,44 +15,72 @@ You don't need to know how to code.
 
 Full rules: [RULES.md](RULES.md)
 
+![The game: board, code, terminal and moves](web/screenshot.png)
+
 ## Install
 
-You need a **Mac** (Windows, Linux and phones don't work yet) and a Claude account that can use Claude Code.
+### 1. What you need
 
-1. **Python.** Open the Terminal app and run the line below. If a window offers to install the command line tools, accept.
-   ```bash
-   python3 --version
-   ```
-2. **Claude Code.** Install it with [Anthropic's instructions](https://code.claude.com/docs/en/setup), then run this once and sign in:
-   ```bash
-   claude
-   ```
-3. **The game.**
-   ```bash
-   git clone https://github.com/tarakramr99-rgb/AI-chess.git
-   ```
-   ```bash
-   cd AI-chess
-   ```
-   While the repository is private, its owner has to invite your GitHub account first.
+| System | You need | Status |
+|---|---|---|
+| Mac | Python 3.9+ (the start file offers to install it) | tested |
+| Linux | `sudo apt install python3 bubblewrap git` or the same for your system | not tested by hand yet |
+| Windows | [WSL](https://learn.microsoft.com/windows/wsl/install), then the Linux line inside it | not tested yet |
 
-There is nothing else to install.
+### 2. Get the game
 
-## Play
+```bash
+git clone https://github.com/tarakramr99-rgb/AI-chess.git
+```
+
+Without Git, use **Code > Download ZIP** on the GitHub page. While the repository is private, its owner has to invite your GitHub account first.
+
+### 3. Start it
+
+- **Mac:** double-click `start-mac.command`. If macOS blocks it, use the Terminal line below.
+- **Linux:** run `./start-linux.sh`
+- **Windows:** double-click `start-windows.bat`, then open the address it shows
+- **Any Terminal**, inside the game folder:
 
 ```bash
 python3 play.py
 ```
 
-Your browser opens the game. If it doesn't, open the address shown in the Terminal. Ctrl+C stops it.
+The game opens in your browser and is only reachable from your own computer. Ctrl+C in the Terminal stops it.
 
-- **Look around for free:** `python3 play.py --mock` uses scripted pieces and no AI.
-- **Watch a computer:** choose *Computer* on the start page, then a Claude model. You can stop it and take over.
-- **Usage:** a real game uses your own Claude plan. Early test games came to about $0.50-1.10 each at list prices.
+### 4. Connect an AI
+
+The **Setup** page in the game checks everything and tells you what is missing. Choose one:
+
+| Connection | What you do | Cost |
+|---|---|---|
+| Claude Code | [install it](https://code.claude.com/docs/en/setup), run `claude` once and sign in (on Windows: inside WSL) | your own Claude plan |
+| Anthropic API key | paste the key in Setup | billed by Anthropic |
+| OpenAI API key | paste the key in Setup | billed by OpenAI |
+| Ollama or LM Studio | load a model and start its local server | free, needs a strong computer |
+| Another OpenAI-compatible service | enter its address and key | depends |
+
+With the recommended Claude models, a game came to about $0.50-1.30 at list prices in our tests.
+
+**No AI at hand?** Practice mode shows the whole game with scripted pieces:
+
+```bash
+python3 play.py --mock
+```
+
+## Use your own models
+
+In **Setup > Choose who plays each part**, pick a connection and a model for each role: White, the pawns, the working pieces, the engine and the computer player. Mix them as you like. Games with another line-up are unrated, so that everyone's Elo stays comparable.
+
+To add your own problem, copy `problems/titanic/` and change its text, data and checks. `validate.py` must exit with 0 (passed), 1 (ran but failed) or 2 (crashed).
 
 ## Send us your game
 
-Your games help make explanations clearer. Nothing is sent automatically.
+Your games help make explanations clearer. Nothing is sent unless you say yes.
+
+**Automatic sharing** is built but not switched on yet. Once it is, Setup asks you once, and you can stop or delete your games at any time.
+
+**By hand:**
 
 1. When a game ends, click **Download this game to share**. For all your games at once, run `python3 share.py export`.
 2. Open the file and check it. Your player name is replaced by a random code, but **everything you typed is in it**.
@@ -66,6 +94,7 @@ Your games help make explanations clearer. Nothing is sent automatically.
    ```
    Damaged files are refused and duplicates are skipped. Accepted games go to `community/`, one file each.
 2. Read the new files, then commit the ones you want to keep.
+   When the collector runs, `python3 share.py pull` fetches shared games into `inbox/` first.
 3. See which pieces confuse people:
    ```bash
    python3 share.py stats
@@ -75,7 +104,15 @@ Shared games never enter White's instructions or the leaderboard by themselves, 
 
 ## Is it safe?
 
-The AI only proposes moves. Commands run in a locked folder without internet access. They can't change files outside it or read your home folder, and the queen and king wait for your OK. The game page is reachable only from your own computer. Your games stay in `data/`, which Git ignores.
+The AI only proposes moves. Commands run in a locked folder without internet. They can't change files outside it or read your home folder, and the queen and king wait for your OK. If the lock doesn't work on your system, real games don't start.
+
+Keys are stored in `~/.config/ai-chess/`, readable only by you, and never appear in games. What you type and the game's files go to the AI service you chose. Your games stay in `data/`, which Git ignores.
+
+No lock is perfect. Don't play on a computer that holds secrets you can't risk.
+
+## May I train a model on the games?
+
+Not on Claude's texts without permission. [Anthropic's usage policy](https://www.anthropic.com/legal/aup) prohibits using Claude's outputs to train an AI model without its authorization, and other providers have their own rules. Using games to improve questions, rules and explanations is what sharing is for.
 
 ## Find your way around
 
@@ -87,5 +124,6 @@ The AI only proposes moves. Commands run in a locked folder without internet acc
 | `aichess/`, `web/` | the game and its page |
 | `problems/` | the coding problems |
 | `simulate.py` | games between computers, and leagues |
+| `collector/` | the server for shared games, not deployed yet |
 | `aichess/config.py` | models, limits and score weights |
 | `tests/` | `python3 -m unittest discover tests` |

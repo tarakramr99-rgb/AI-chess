@@ -46,3 +46,17 @@ This first version was built in one session before Git was set up, so it is one 
 | Claude Opus 5.6 | 0.98 | 0.97 |
 
 So it separates careless from careful players. One game each cannot rank the two models.
+
+## 2026-12-24, part 3: for anyone, with any model
+**Wanted.** Automatic opt-in sharing to a free cloud, any AI model for any role, easy setup on every system, and a design as pleasant as chess.com, with code and terminal beside the board.
+
+**Built**
+- Six kinds of AI connection, chosen per role on a guided setup page.
+- A collector for shared games on Cloudflare's free plan. Players must say yes, can delete their games, and are never named. It is tested locally and not deployed.
+- A new interface: original pieces that move, fog that lifts as the king gets closer, code with the changed lines marked, a terminal, a move list to look back through, and an engine graph.
+- Start files for Mac, Linux and Windows (through WSL), and automatic tests on GitHub.
+
+**Problems found and fixed**
+- **The locked folder had a hole.** A command could open Mac apps outside it. A test really did open the Calculator. Closed, with a test that guards it.
+- A command could leave a link to a private file that would later be shown or shared. Links are now refused everywhere.
+- Clicking through still earned a little Elo. Checkmate now counts only as far as the player took part.

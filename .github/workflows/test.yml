@@ -1,0 +1,30 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Locked folder on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq bubblewrap
+          # Ubuntu 24.04 blocks bubblewrap for normal users unless this is allowed
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: /usr/bin/python3 -m unittest tests.test_rules -v
+      - run: /usr/bin/python3 -m unittest tests.test_models -v
+      - run: /usr/bin/python3 -m unittest tests.test_cloud -v
+      - run: node --no-warnings collector/test.mjs
+      - run: node --check web/app.js
