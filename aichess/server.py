@@ -6,7 +6,7 @@ import socket
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import seat, store
+from . import providers, sandbox, seat, settings, store
 from .backend import Live
 from .config import PROVISIONAL, ROOT, SEATS
 from .game import Game, IllegalMove
@@ -44,12 +44,20 @@ def get(gid):
                 s.update(status="error", error="The app was closed while White was thinking.")
             computer = s["judge"] != "human"
             s["stopped"] = computer and not s["result"]
-            GAMES[gid] = Game(s, backend(s["models"]["judge"] if computer and s.get("models") else None), sync=computer)
+            GAMES[gid] = Game(s, restore(s), sync=computer)
         return GAMES[gid]
 
 
-def backend(judge=None):
-    return Live(judge=judge) if judge and BACKEND.name == "live" else BACKEND
+def fresh(judge=None):
+    """The models chosen in Setup right now, or the scripted pieces in practice mode."""
+    return Live(judge=judge) if BACKEND.name == "live" else BACKEND
+
+
+def restore(s):
+    """A saved game keeps the models it was started with."""
+    if BACKEND.name != "live":
+        return BACKEND
+    return Live(setup=s["setup"]) if s.get("setup") else Live(**(s.get("models") or {}))
 
 
 def begin(g):
@@ -67,15 +75,18 @@ def act(path, b):
     if path == "/api/new":
         name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
         model = b.get("model")
-        if model and model not in SEATS:
+        own = settings.roles()["judge"]
+        if model and model not in SEATS + [settings.label(own)]:
             raise IllegalMove("Choose a model from the list.")
+        if BACKEND.name == "live" and sandbox.problem():
+            raise IllegalMove("Setup is not finished: " + sandbox.problem())
         level = b.get("level") if b.get("level") in ("beginner", "some", "expert") else "beginner"
         if b.get("problem") not in [p["id"] for p in problems()]:
             raise IllegalMove("Choose a problem.")
         if model:  # models play under the same conditions as a new player
-            g = Game.new(backend(model), player="model:" + model, problem=b["problem"], judge="computer", sync=True)
+            g = Game.new(fresh(None if model == settings.label(own) else model), player="model:" + model, problem=b["problem"], judge="computer", sync=True)
         else:
-            g = Game.new(BACKEND, player=name, problem=b["problem"], level=level)
+            g = Game.new(fresh(), player=name, problem=b["problem"], level=level)
         GAMES[g.s["id"]] = g
         begin(g)
         return g.view()
@@ -117,9 +128,6 @@ def act(path, b):
                 raise IllegalMove("Stop the game first.")
             name = re.sub(r"[^\w .'-]+", " ", str(b.get("player", ""))).strip()[:30] or "you"
             g = g.rewind(int(b.get("move", 0)), takeover=name if computer else None)
-        g.backend = BACKEND
-        if computer and g.s["models"]:
-            g.s["models"] = dict(BACKEND.models) if BACKEND.name == "live" else None
         GAMES[g.s["id"]] = g
         begin(g)
     else:

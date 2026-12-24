@@ -7,6 +7,7 @@ import unittest
 
 TMP = tempfile.TemporaryDirectory()
 os.environ["AICHESS_DATA"] = TMP.name
+os.environ["AICHESS_CONFIG"] = os.path.join(TMP.name, "settings.json")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from aichess import pieces, sandbox, store  # noqa: E402
 from aichess.config import MODELS  # noqa: E402

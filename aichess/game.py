@@ -10,7 +10,7 @@ import threading
 import uuid
 from datetime import datetime
 
-from . import pieces, safe, store
+from . import cloud, pieces, safe, store
 from .backend import BackendError
 from .config import ELO_WEIGHTS, MODELS, ROOT, RULES, START_ELO
 
@@ -63,7 +63,8 @@ class Game:
         s = {"id": gid, "problem": problem, "player": player, "judge": judge, "backend": backend.name,
              "elo": store.elo(player), "style": STYLE[level] + store.elo(player) - START_ELO, "rules": dict(RULES, **(rules or {})), "status": "thinking",
              "moves": [], "captures": [], "clock": None, "fail_hash": None, "tested_hash": None,
-             "pending_piece": None, "cost": 0.0, "parent": None, "error": None, "models": getattr(backend, "models", None), "hints": 0, "result": None, "direct": None, "recap": None, "stopped": False,
+             "pending_piece": None, "cost": 0.0, "parent": None, "error": None, "models": getattr(backend, "models", None),
+             "setup": getattr(backend, "setup", None), "hints": 0, "result": None, "direct": None, "recap": None, "stopped": False,
              "lessons": store.lessons(problem) if lessons is None else lessons}
         g = cls(s, backend, sync)
         shutil.copytree(os.path.join(problem_dir(problem), "public"), g.ws)
@@ -501,7 +502,15 @@ class Game:
             self.s["result"].pop("review_error", None)
             self.log("player", "explains the program", self.s["recap"] or "(skipped)")
             self.save()
-        self._bg(self._review)
+        self._bg(self._review_and_offer)
+
+    def _review_and_offer(self):
+        self._review()
+        if "review_error" not in self.s["result"]:
+            try:
+                cloud.offer(self.s["id"])  # does nothing unless the player chose to share
+            except Exception as e:  # sharing must never disturb a game
+                self.log("game", "sharing failed", str(e))
 
     def _review(self):
         s = self.s

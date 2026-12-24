@@ -1,6 +1,7 @@
 """Send your games to the project, or collect games that others sent.
   python3 share.py export                 pack your finished games into one file
   python3 share.py import FILE [FILE...]  (project owner) check files and add them to community/
+  python3 share.py pull                   (project owner) fetch games from the collector into inbox/
   python3 share.py stats                  what the community games show so far"""
 import glob
 import json
@@ -10,7 +11,7 @@ import sys
 import uuid
 from collections import defaultdict
 
-from aichess import safe, store
+from aichess import cloud, providers, safe, store
 from aichess.config import ROOT
 
 COMMUNITY = os.path.join(ROOT, "community")
@@ -107,6 +108,35 @@ def add(path, folder=COMMUNITY):
     return new, len(games) - new
 
 
+def pull():
+    """Copy new games from the collector to inbox/ for review. Needs the owner's token."""
+    token, url = os.environ.get("AICHESS_OWNER_TOKEN"), cloud.collector()["url"]
+    if not token or not url:
+        return print("Set AICHESS_OWNER_TOKEN, and the address in collector.json (see collector/README.md).")
+    import urllib.error
+    import urllib.request
+    inbox, after, new, bad = os.path.join(ROOT, "inbox"), 0, 0, 0
+    os.makedirs(inbox, exist_ok=True)
+    while after is not None:
+        req = urllib.request.Request(url + "/v1/games?after=%d" % after, headers={"Authorization": "Bearer " + token, "User-Agent": "ai-chess"})
+        try:
+            with providers._open(req, timeout=60) as r:
+                page = json.loads(r.read(MAX_BYTES))
+        except (urllib.error.URLError, ValueError) as e:
+            return print("The collector could not be read: %s" % e)
+        for g in page["games"]:
+            if not valid(g):
+                bad += 1
+                continue
+            p = os.path.join(inbox, g["id"] + ".json")
+            if not os.path.exists(p):
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump({"format": FORMAT, "games": [g]}, f, indent=1, ensure_ascii=False)
+                new += 1
+        after = page["next"]
+    print("%d new games in inbox/, %d damaged ones skipped. Read them, then: python3 share.py import inbox/FILE" % (new, bad))
+
+
 def stats():
     games = [json.loads(read_text(p)) for p in sorted(glob.glob(os.path.join(COMMUNITY, "*.json")))]
     print("%d games, %d players" % (len(games), len({g["player"] for g in games})))
@@ -133,6 +163,8 @@ def main(a):
                 print("%s: %d new, %d already there" % ((p,) + add(p)))
             except (ValueError, OSError) as e:
                 print("%s: NOT added, %s" % (p, e))
+    elif a[:1] == ["pull"]:
+        pull()
     elif a[:1] == ["stats"]:
         stats()
     else:

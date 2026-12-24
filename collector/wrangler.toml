@@ -1,0 +1,16 @@
+name = "ai-chess-collector"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-chess"
+database_id = "PASTE_THE_ID_FROM_STEP_2"
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[triggers]
+crons = ["17 3 * * *"]   # every night: delete games older than a year

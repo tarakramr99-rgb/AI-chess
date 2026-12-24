@@ -1,11 +1,7 @@
 """Where the pieces' thinking comes from: real Claude models, or a scripted mock for testing rules."""
-import json
-import os
 import random
-import subprocess
-import tempfile
 
-from .config import MODELS
+from . import providers, settings
 
 
 class BackendError(Exception):
@@ -13,33 +9,26 @@ class BackendError(Exception):
 
 
 class Live:
-    """Calls the Claude Code CLI with all tools off: models propose, our code executes."""
+    """Real models. Any model can play any part; they only propose, and our code executes."""
     name = "live"
 
-    def __init__(self, **models):
-        """Swap any model, e.g. Live(player="claude-opus-4-6")."""
-        self.models = dict(MODELS, **{k: v for k, v in models.items() if v})
+    def __init__(self, setup=None, **models):
+        """Uses your settings. Swap a Claude model with e.g. Live(player="claude-opus-4-6")."""
+        self.setup = setup or settings.roles()
+        for r, m in models.items():
+            if m:
+                c = self.setup[r]["connection"]
+                self.setup[r] = {"connection": c if settings.CONNECTIONS[c]["kind"] != "openai" else "claude-code", "model": m}
+        self.models = {r: settings.label(v) for r, v in self.setup.items()}
 
     def ask(self, role, system, prompt, schema, game=None):
-        if role == "judge" and self.models["judge"] == "button-masher":
+        r = self.setup[role]
+        if role == "judge" and r["model"] == "button-masher":
             return masher(schema), 0
-        cmd = ["claude", "-p", "--model", self.models[role], "--safe-mode", "--tools", "",
-               "--json-schema", json.dumps(schema), "--output-format", "json",
-               "--no-session-persistence", "--max-budget-usd", "0.6", "--system-prompt", system]
-        with tempfile.TemporaryDirectory() as t:
-            try:
-                p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=t, timeout=180)
-            except FileNotFoundError:
-                raise BackendError("The `claude` command was not found.")
-            except subprocess.TimeoutExpired:
-                raise BackendError("%s took longer than 3 minutes." % role)
         try:
-            r = json.loads(p.stdout)
-        except ValueError:
-            raise BackendError("%s gave no usable reply: %s" % (role, (p.stderr or p.stdout)[-400:]))
-        if r.get("is_error") or not isinstance(r.get("structured_output"), dict):
-            raise BackendError("%s failed: %s" % (role, str(r.get("result") or r.get("subtype"))[:400]))
-        return r["structured_output"], float(r.get("total_cost_usd") or 0)
+            return providers.ask(settings.connection(r["connection"]), r["model"], system, prompt, schema)
+        except (providers.ProviderError, ValueError) as e:
+            raise BackendError(str(e))
 
 
 def masher(schema):
