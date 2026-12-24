@@ -87,8 +87,12 @@ tap("Start game")
 tap("Simple rules I can read")
 shot("question")
 tap("Send answer")
+last = ""
 for _ in range(60):
-    if tap("You win!", "Stalemate", "Go for checkmate", "Run it", "Clear, go on", "Simple rules I can read", "Send answer") in ("You win!", "Stalemate"):
+    # after choosing an option the answer must be sent: a tap can get lost while the page still moves
+    answer = ["Send answer", "Simple rules I can read"] if last == "Simple rules I can read" else ["Simple rules I can read", "Send answer"]
+    last = tap("You win!", "Stalemate", "Go for checkmate", "Run it", "Clear, go on", *answer)
+    if last in ("You win!", "Stalemate"):
         time.sleep(1)
         shot("end")
         adb("shell", "input", "keyevent", "4")  # Android's own Back button leads to the page before the game
@@ -98,4 +102,5 @@ for _ in range(60):
         print(log[-1500:])
         sys.exit("The page reported an error" if " ERROR " in log else 0)
     time.sleep(1)
+shot("stuck")
 sys.exit("The game did not end")

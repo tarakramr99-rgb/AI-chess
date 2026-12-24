@@ -185,14 +185,36 @@ function readRules() {
   const l = (i) => $(i).value.split('\n'), c = (g) => [...document.querySelectorAll(`[data-${g}]`)].filter((e) => e.checked).map((e) => e.getAttribute('data-' + g));
   return { pawn_look: $('rlook').checked, off: c('off'), ask_first: c('ask_first'), blocked: l('rblock'), allowed: l('rallow'), protected: l('rprot'), king_checks: l('rking'), repairs: +$('rrep').value, words: +$('rwords').value, prompts: Object.fromEntries([...document.querySelectorAll('[data-told]')].map((e) => [e.dataset.told, e.value])) };
 }
+/* A small picture of the board, with positions that the rules of chess allow. what = [piece, column, row, state]; from and to mark the last move. */
+const FIRST = ['rook', 'knight', 'bishop', 'queen', '', 'bishop', 'knight', 'rook'];
+function snap(label, moved, o = {}) {
+  const away = new Set(moved.map((m) => m[4])), all = [...FIRST.map((p, x) => [p, x, 0, '', p + x]), ...FIRST.map((_, x) => ['pawn', x, 1, '', 'pawn' + x])].filter((q) => q[0] && !away.has(q[4])).concat(moved);
+  const at = (x, y) => `left:${x * 12.5}%;top:${(7 - y) * 12.5}%`;
+  return `<div class="snap" role="img" aria-label="${label}">${PCT.map((c, y) => c && `<span class="co" style="top:${(7 - y) * 12.5 + .6}%;color:${y % 2 ? '#3d5228' : '#fff'}">${c}</span>`).join('')}
+  ${(o.marks || []).map(([x, y]) => `<i class="hl" style="${at(x, y)}"></i>`).join('')}${(o.fog || []).map((y) => `<i class="fog" style="top:${(7 - y) * 12.5}%"></i>`).join('')}${o.fog?.includes(7) ? `<div class="qs">${'<span>?</span>'.repeat(8)}</div>` : ''}
+  ${all.map(([p, x, y, c]) => `<div class="${c || ''}" style="${at(x, y)}">${icon(p)}${c == 'taken' ? '<b>×</b>' : ''}</div>`).join('')}</div>`;
+}
 function rules() {
-  page(`<h1>How to play</h1><p class="lead">White is an AI. You play Black, but you have no pieces: your moves are your answers and decisions.</p><div class="two"><div class="card"><h2>One game</h2><ol>
-  <li>A pawn asks what you want. Answer in your own words.</li><li>White moves a piece. You see what it did, the code and the terminal.</li>
-  <li>Say if it was <strong>clear</strong>, ask for a simpler explanation, or say it is <strong>not what you wanted</strong>. Then the piece is captured.</li>
-  <li>The queen and the king wait for your OK before anything runs.</li><li>If the final run fails, White has three repair moves. After that it is stalemate. Nobody loses.</li>
-  <li>At the end, explain the program in your own words to get your Elo.</li></ol></div>
-  <div class="card"><h2>The board</h2><p>The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces.</p><p style="margin-top:8px">Each piece still moves by the rules of chess. If a pawn is in the way, it steps forward first. <strong>The rows show how far the work is, from 0% to 100%.</strong> When something breaks, the pieces fall back. The column has no meaning, so no square is a wrong one.</p><p style="margin-top:8px">Under each piece you see what it does: <strong>ask, search, read, write</strong> or <strong>bash</strong> (run a command). The king hides somewhere in the last row.</p></div>
-  <div class="card"><h2>The score</h2><p>The bar beside the board is shared: high means you are both close to a working program that you understand.</p><p style="margin-top:8px"><strong>Mate in 3</strong> means at least three more moves are needed.</p></div></div>`, 'How to play', 'rules');
+  const ask = ['pawn', 4, 2, '', 'pawn4'], told = ['pawn', 4, 3, '', 'pawn4'], look = ['bishop', 1, 4, '', 'bishop5'], write = ['rook', 6, 5, '', 'rook7'], gone = ['pawn', 7, 3, '', 'pawn7'], run = ['queen', 5, 6, '', 'queen3'];
+  const card = (n, title, text, picture, more = '') => `<li class="how">${picture}<div><h2><b>${n}</b>${title}</h2><p>${text}</p>${more}</div></li>`;
+  const chips = (...a) => `<p class="chips">${a.map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</p>`;
+  page(`<h1>How to play</h1><p class="lead">The white king has vanished. An AI plays White and searches for him by solving a coding problem. You play Black. You have no pieces: your moves are your answers and decisions.</p>
+  <section class="win">${snap('The golden king stands in the last row, at 100%', [told, look, write, gone, run, ['king', 3, 7, 'found', '']], { marks: [[3, 7]] })}
+    <div><h2>${icon('king')}How you win</h2><p>The pieces climb from <strong>0%</strong> to <strong>100%</strong> as the program gets closer to working. When it runs and passes every check, <strong>the king is found: checkmate. You both win.</strong></p>
+    <p class="cmd"><span class="ok">PASS</span> the program runs<br><span class="ok">PASS</span> every check is met</p></div></section>
+  <h2 class="part">One game, step by step</h2><ol class="hows">
+  ${card(1, 'A pawn asks you', 'It wants to know what you need. Pick an answer or use your own words.', snap('A pawn stands at 10% and asks a question', [ask], { marks: [[4, 1], [4, 2]], fog: [4, 5, 6, 7] }), chips(['', 'Simple rules I can read'], ['', 'A smarter program']))}
+  ${card(2, 'White moves a piece', 'Each piece has one job. You see what it did, the code and the terminal.', snap('A bishop at 40% reads, a rook at 60% writes', [told, look, gone, write], { marks: [[7, 0], [6, 5]], fog: [6, 7] }), chips(['', 'Knight: search'], ['', 'Bishop: read'], ['', 'Rook: write']))}
+  ${card(3, 'You judge the move', 'Clear? Then the game goes on. If it is not what you wanted, the piece is captured and White tries something else.', snap('A rook at 60% is captured', [told, look, gone, ['rook', 6, 5, 'taken', 'rook7']], { marks: [[6, 5]], fog: [6, 7] }), chips(['go', 'Clear, go on'], ['', 'Explain it more simply'], ['no', 'Not what I wanted']))}
+  ${card(4, 'You decide what runs', 'The queen runs a command and the king starts the final run. Both wait for your OK.', snap('The queen stands at 80% and waits', [told, look, write, gone, run], { marks: [[5, 6]], fog: [7] }), chips(['go', 'Run it'], ['no', "Don't run it"]))}
+  ${card(5, 'No king? Repair it', 'If the final run fails, a faint king shows where he should have been, and the pieces fall back. White gets three repairs. After that it is stalemate, and nobody loses.', snap('A faint king at 100%, and pieces that fell back', [told, look, ['rook', 6, 4, '', 'rook7'], gone, ['queen', 5, 4, '', 'queen3'], ['king', 5, 7, 'faint', '']], {}), '<p class="chips"><span class="lives"><i></i><i></i><i></i> 3 repairs left</span></p>')}
+  ${card(6, 'Explain it and get your Elo', 'Say in your own words how the program works. The better you steered and understood, the higher your Elo. Asking for help never lowers it. Hints cost a little.', `<div class="snap elo" role="img" aria-label="Your Elo rises"><svg viewBox="0 0 100 100"><path d="M10 78 30 66 48 70 66 44 90 22"/><circle cx="90" cy="22" r="4"/></svg><strong>640</strong><span>Your Elo</span></div>`)}
+  </ol>
+  <h2 class="part">Reading the board</h2><div class="hows small">
+  <div class="card"><h3>Rows are progress</h3><p>The higher a piece stands, the further the work is. Columns mean nothing, so no square is a wrong one.</p></div>
+  <div class="card"><h3>A picture, not real chess</h3><p>Pieces move by the rules of chess, and a pawn steps out of the way first. But White moves several times in a row, and you answer instead of moving.</p></div>
+  <div class="card"><h3>The bar is a shared score</h3><p>High means you are both close to a working program that you understand. <strong>Mate in 3</strong> means at least three more moves.</p></div></div>
+  <div class="row"><button class="go" data-go="start">Start a game</button><button data-go="demos">Watch a demo game</button></div>`, 'How to play', 'rules');
 }
 const dot = (n, ok) => `<b class="${ok ? 'done' : ''}">${ok ? '✓' : n}</b>`;
 async function setup(note = '') {
@@ -701,13 +723,25 @@ async function informed(b) {
   home ||= await api('/api/home');
   return home.setup.practice || once('knows', 'Before your first real game', `<p>A real game needs an AI, so some things leave your device:</p>${list(LEAVES.slice(0, 1))}<p><strong>We can't control what that service does with them.</strong> It may keep them, and some plans use them for training. Its terms apply.</p><p>${DONT} The game can't recognise everything that is private.</p><p>Your keys, saved games and name stay on your device. Everything else is under <strong>Privacy</strong> at the top.</p>`, b);
 }
+const DRAW = { // simple line pictures
+  device: '<rect x="4" y="5" width="24" height="16" rx="2"/><path d="M2 26h28"/>', cloud: '<path d="M10 25h13a6 6 0 0 0 1-11.900A8.500 8.500 0 0 0 7.800 14.500 5.300 5.300 0 0 0 10 25z"/>',
+  lock: '<rect x="6" y="14" width="20" height="13" rx="2"/><path d="M10 14v-4a6 6 0 0 1 12 0v4M16 19v3"/>', out: '<path d="M13 6H6v20h7M12 16h15M21 10l6 6-6 6"/>', eye: '<path d="M3 16s5-8.500 13-8.500S29 16 29 16s-5 8.500-13 8.500S3 16 3 16zM5 28 27 4"/>', hand: '<path d="M5 17l7 7L27 8"/>' };
+const draw_ = (n) => `<svg class="ln" viewBox="0 0 32 32" aria-hidden="true">${DRAW[n]}</svg>`;
 function privacy() {
   const more = (f, t) => `<a href="https://github.com/tarakramr99-rgb/AI-chess/blob/main/${f}" target="_blank" rel="noopener">${t}</a>`;
-  page(`<h1>Privacy</h1><p class="lead">The game runs on your own device. The AI usually doesn't.</p><div class="stack" style="max-width:760px">
-  <div class="card"><h2>What stays on your device</h2>${list(STAYS)}<p>There are no ads, no tracking and no usage statistics. Practice mode and demo games send nothing.</p></div>
-  <div class="card"><h2>What leaves your device</h2>${list(LEAVES)}</div>
-  <div class="card"><h2>What we can't control</h2><p>Once something has reached an AI service, we can't see, protect or delete it. That service decides how long it keeps your words and code, who may read them, and whether they train its models. Read its terms and privacy settings.</p><p style="margin-top:8px">${window.PHONE ? 'To keep everything at home, use the computer version with a model that runs on your own computer.' : 'To keep everything at home, choose Ollama or LM Studio in Setup for every role, with a model that runs on your computer.'}</p></div>
-  <div class="card"><h2>What you are responsible for</h2>${list([DONT + ' The game removes well-known kinds of keys, but it can\'t recognise everything.', 'You choose the AI service and pay it. Set a spending limit there.', 'AI makes mistakes. Read and test its code before you use it.'])}<p>The game is free and comes without any warranty.</p><p style="margin-top:8px">${more('PRIVACY.md', 'The full list')} · ${more('SECURITY.md', 'How the game is protected')} · ${more('LICENSE', 'Licence')}</p></div></div>`, 'Privacy', 'privacy');
+  const card = (c, pic, title, body) => `<div class="card priv ${c}"><h2>${draw_(pic)}${title}</h2>${body}</div>`;
+  page(`<h1>Privacy</h1><p class="lead">The game runs on your own device. The AI usually doesn't.</p>
+  <div class="flow"><div class="stay">${draw_('device')}<strong>Your device</strong><span>keys, games, name, Elo</span></div>
+    <div class="way"><span>what you type, code and results</span></div>
+    <div class="leave">${draw_('cloud')}<strong>The AI service you choose</strong><span>its rules apply there</span></div></div>
+  <div class="privs">
+  ${card('stay', 'lock', 'Stays on your device', list(STAYS) + '<p>No ads, no tracking, no usage statistics. Practice mode and demo games send nothing.</p>')}
+  ${card('leave', 'out', 'Leaves your device', list(LEAVES))}
+  ${card('', 'eye', "What we can't control", `<p>Once something has reached an AI service, we can't see, protect or delete it. That service decides:</p>${list(['how long it keeps your words and code', 'who may read them', 'whether they train its models'])}<p>Read its terms and privacy settings.</p>`)}
+  ${card('', 'hand', 'What you are responsible for', list([DONT + ' The game removes well-known kinds of keys, but it can\'t recognise everything.', 'You choose the AI service and pay it. Set a spending limit there.', 'AI makes mistakes. Read and test its code before you use it.']) + '<p>The game is free and comes without any warranty.</p>')}
+  </div>
+  <div class="card tip">${draw_('device')}<p><strong>Want to keep everything at home?</strong> ${window.PHONE ? 'Use the computer version with a model that runs on your own computer.' : 'Choose Ollama or LM Studio in Setup for every role, with a model that runs on your computer.'}</p></div>
+  <p style="margin-top:16px">${more('PRIVACY.md', 'The full list')} · ${more('SECURITY.md', 'How the game is protected')} · ${more('LICENSE', 'Licence')}</p>`, 'Privacy', 'privacy');
 }
 function dictate(b) {
   if (!once('voice', 'Before you dictate', '<p>Your browser turns your voice into text. Many browsers send the recording to their maker for this. We can\'t control what happens to it there.</p><p>To avoid this, type instead.</p>', b)) return;
@@ -723,6 +757,10 @@ document.addEventListener('change', (e) => {
   if (e.target.id == 'morefiles' && e.target.value) { extra = fileName = e.target.value; loadFiles(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key == 'Escape' && !$('over').hidden) closeOver(); });
-const soundLabel = () => { $('sound').textContent = Fun.on() ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', Fun.on()); };
+const soundLabel = () => {
+  const on = Fun.on(), b = $('sound');
+  b.innerHTML = `<svg class="ln" viewBox="0 0 32 32" aria-hidden="true"><path class="full" d="M4 12v8h5l8 7V5l-8 7z"/>${on ? '<path d="M21 11.500a6.500 6.500 0 0 1 0 9M24.500 8a11.500 11.500 0 0 1 0 16"/>' : '<path d="m22 12 8 8m0-8-8 8"/>'}</svg>`;
+  b.title = on ? 'Sound is on. Click to turn it off.' : 'Sound is off. Click to turn it on.'; b.setAttribute('aria-label', 'Sound'); b.setAttribute('aria-pressed', on); b.classList.toggle('off', !on);
+};
 soundLabel();
 (history.state?.key ? reopen(history.state) : start()).catch(fail); // after a reload you are where you were
