@@ -31,4 +31,4 @@
 - Rules such as "blocked commands" stop honest mistakes, not a determined program. The locked folder is the real protection.
 - What you type and the game's files go to the AI service you choose, under its terms. Nobody here can protect or delete them there. See [PRIVACY.md](PRIVACY.md).
 - On the phone, the key is stored inside the app without extra encryption. Use a key with a spending limit.
-- The downloads are not signed by Apple or Microsoft, so your system warns you. `SHA256SUMS.txt` in the release shows whether a download was damaged. From the first public release on, `gh attestation verify FILE --repo tarakramr99-rgb/AI-chess` proves that a file was built from this code.
+- The downloads are not signed by Apple or Microsoft, so your system warns you. `SHA256SUMS.txt` in the release shows whether a download was damaged. From version 1.0.1 on, `gh attestation verify FILE --repo tarakramr99-rgb/AI-chess` proves that a file was built from this code.
