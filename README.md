@@ -10,7 +10,7 @@ You don't need to know how to code. Play on a computer or phone, with the AI you
 
 | Trailer (35 seconds, with sound) | How to play (1 minute) | How to create (45 seconds) | On Android (30 seconds) |
 |---|---|---|---|
-| [![Trailer](docs/promo.jpg)](https://github.com/user-attachments/assets/b6934a7b-a545-46e1-87a2-e5d545026bcb) | [![How to play](docs/howto.jpg)]([docs/howto.mp4](https://github.com/user-attachments/assets/f6d135f4-12b7-4465-8bef-8fe99b9baec0) | [![Create your own](docs/create.jpg)](https://github.com/user-attachments/assets/1d1b8517-eb7a-40d7-aa4e-5e5fc98deb47) | [![On Android](docs/phone.jpg)](https://github.com/user-attachments/assets/fc57a1e4-514e-42c1-af85-89a113a0a0f6) |
+| [![Trailer](docs/promo.jpg)](https://github.com/user-attachments/assets/b6934a7b-a545-46e1-87a2-e5d545026bcb) | [![How to play](docs/howto.jpg)](https://github.com/user-attachments/assets/f6d135f4-12b7-4465-8bef-8fe99b9baec0) | [![Create your own](docs/create.jpg)](https://github.com/user-attachments/assets/1d1b8517-eb7a-40d7-aa4e-5e5fc98deb47) | [![On Android](docs/phone.jpg)](https://github.com/user-attachments/assets/fc57a1e4-514e-42c1-af85-89a113a0a0f6) |
 
 ## The pieces
 
