@@ -1,129 +1,140 @@
+<img src="docs/banner.svg" width="100%" alt="AI-chess: understand AI coding, one chess move at a time">
+
 # AI-chess
 
-A game that makes AI coding understandable. Claude solves a real coding problem in front of you by moving chess pieces. You answer its questions, judge its moves and decide what runs. The white king has vanished; he is found when the finished program passes every check.
+**A game that makes AI coding understandable.** An AI solves a coding problem in front of you by moving chess pieces. You answer its questions, judge its moves and decide what runs. The white king has vanished; he is found when the goal is reached.
 
-You don't need to know how to code.
+You don't need to know how to code. Play on a computer or phone, with the AI you already use. Free and open source.
 
-| Piece | What it does |
+![A failed final run, two repairs, and then the king is found](docs/demo.gif)
+
+| Watch the trailer (1 minute, with sound) | Watch how to install and play |
 |---|---|
-| ♟ Pawn | asks you a question |
-| ♞ Knight | searches files |
-| ♝ Bishop | reads a file |
-| ♜ Rook | writes the program |
-| ♛ Queen | runs a command, if you allow it |
-| ♚ King | runs the final checks, if you allow it |
+| [![Trailer](docs/promo.jpg)](docs/promo.mp4) | [![How to play](docs/howto.jpg)](docs/howto.mp4) |
 
-Full rules: [RULES.md](RULES.md)
+## The pieces
 
-![The game: board, code, terminal and moves](web/screenshot.png)
+| | Piece | What it does |
+|---|---|---|
+| <img src="docs/pieces/pawn.svg" width="34" alt=""> | Pawn | asks you a question |
+| <img src="docs/pieces/knight.svg" width="34" alt=""> | Knight | searches files |
+| <img src="docs/pieces/bishop.svg" width="34" alt=""> | Bishop | reads a file |
+| <img src="docs/pieces/rook.svg" width="34" alt=""> | Rook | writes the program |
+| <img src="docs/pieces/queen.svg" width="34" alt=""> | Queen | runs a command, if you allow it |
+| <img src="docs/pieces/king.svg" width="34" alt=""> | King | the goal: he is found when every check passes |
+
+Pieces move by the rules of chess, and the row they aim for shows the stage of the work. If the final run fails, you see where the king should have been and get three repairs. Then it is stalemate: nobody loses. All rules: [RULES.md](RULES.md)
 
 ## Install
 
-### 1. What you need
+Download the file for your system from the [newest release](https://github.com/tarakramr99-rgb/AI-chess/releases/latest).
 
-| System | You need | Status |
+| System | File | How to start |
 |---|---|---|
-| Mac | Python 3.9+ (the start file offers to install it) | tested |
-| Linux | `sudo apt install python3 bubblewrap git` or the same for your system | not tested by hand yet |
-| Windows | [WSL](https://learn.microsoft.com/windows/wsl/install), then the Linux line inside it | not tested yet |
+| **Mac** | `AI-chess-…-mac.dmg` | Open it and drag AI-chess to Applications. The first time, macOS says it can't check the app: open **System Settings > Privacy & Security** and click **Open Anyway**. |
+| **Linux** | `AI-chess-…-linux.tar.gz` | `sudo apt install python3 bubblewrap git` (or the same for your system), unpack, run `./start-linux.sh` |
+| **Windows** | `AI-chess-…-windows.zip` | Needs [WSL](https://learn.microsoft.com/windows/wsl/install) with `python3` and `bubblewrap` inside it. Unpack, double-click `start-windows.bat`, open the address it shows. |
+| **Android** | `AI-chess-…-android.apk` | Open the file on your phone and allow the installation. Android 8 or newer. |
+| **iPhone** | no file needed | Open [tarakramr99-rgb.github.io/AI-chess](https://tarakramr99-rgb.github.io/AI-chess/) in Safari, then **Share > Add to Home Screen**. |
 
-### 2. Get the game
+macOS and Android warn about apps that are not from their stores. `SHA256SUMS.txt` in the release lets you check that your file is the original.
+
+#### Ubuntu 24.04 and newer
+Ubuntu stops bubblewrap, which builds the locked folder, until you allow it once. In the AI-chess folder:
+
+```bash
+sudo cp ubuntu-bwrap.apparmor /etc/apparmor.d/ai-chess-bwrap && sudo systemctl reload apparmor
+```
+
+This lets every program on the computer use bubblewrap, as on most other Linux systems. To undo it, delete that file and restart.
+
+**With Git, on any computer:**
 
 ```bash
 git clone https://github.com/tarakramr99-rgb/AI-chess.git
 ```
 
-Without Git, use **Code > Download ZIP** on the GitHub page. While the repository is private, its owner has to invite your GitHub account first.
-
-### 3. Start it
-
-- **Mac:** double-click `start-mac.command`. If macOS blocks it, use the Terminal line below.
-- **Linux:** run `./start-linux.sh`
-- **Windows:** double-click `start-windows.bat`, then open the address it shows
-- **Any Terminal**, inside the game folder:
-
 ```bash
-python3 play.py
+cd AI-chess && python3 play.py
 ```
 
-The game opens in your browser and is only reachable from your own computer. Ctrl+C in the Terminal stops it.
+The game opens in your browser and can only be reached from your own computer. Stop it with **Quit** in the Mac app, or Ctrl+C in the Terminal.
 
-### 4. Connect an AI
+## Connect an AI
 
-The **Setup** page in the game checks everything and tells you what is missing. Choose one:
+**Setup** in the game shows what is missing. Choose one:
 
 | Connection | What you do | Cost |
 |---|---|---|
-| Claude Code | [install it](https://code.claude.com/docs/en/setup), run `claude` once and sign in (on Windows: inside WSL) | your own Claude plan |
-| Anthropic API key | paste the key in Setup | billed by Anthropic |
-| OpenAI API key | paste the key in Setup | billed by OpenAI |
+| Claude Code | [install it](https://code.claude.com/docs/en/setup), run `claude` once and sign in | your Claude plan |
+| Codex | [install it](https://developers.openai.com/codex/cli), run `codex login` | your ChatGPT plan |
+| Anthropic, OpenAI, Gemini or OpenRouter | paste an API key | billed by that service |
 | Ollama or LM Studio | load a model and start its local server | free, needs a strong computer |
 | Another OpenAI-compatible service | enter its address and key | depends |
 
-With the recommended Claude models, a game came to about $0.50-1.30 at list prices in our tests.
+With the recommended Claude models a game came to about $0.50-1.30 at list prices in our tests. Only Claude Code has been played with for real so far; the others passed tests against a stand-in service. On Windows, install Claude Code or Codex inside WSL.
 
-**No AI at hand?** Practice mode shows the whole game with scripted pieces:
+**No AI at hand?** Choose **Watch** in the game, then **A win**, or play with scripted pieces:
 
 ```bash
 python3 play.py --mock
 ```
 
-## Use your own models
+## Three ways in
 
-In **Setup > Choose who plays each part**, pick a connection and a model for each role: White, the pawns, the working pieces, the engine and the computer player. Mix them as you like. Games with another line-up are unrated, so that everyone's Elo stays comparable.
+| Play | Watch | Create |
+|---|---|---|
+| Safe standard rules. Choose a problem and start. | See the recorded demos, or let a computer take your seat. | Bring your own code, decide what each piece may do, and choose the models. |
 
-To add your own problem, copy `problems/titanic/` and change its text, data and checks. `validate.py` must exit with 0 (passed), 1 (ran but failed) or 2 (crashed).
+## What you can do
 
-## Send us your game
+- **Three problems:** Titanic survivors, house prices, handwritten digits.
+- **Your own project:** say what you want to build or fix, from nothing, a folder or a Git link. An AI prepares the goal, a checklist and fitting rules, and you change what you like. You confirm the points at the end, download the changes, and can set the next goal from there. The original is never changed.
+- **Join in:** let a computer play, and take over at any move.
+- **Mix models:** a strong model can lead and small ones can do the work. Choose a model for every role.
+- **Readable instructions:** every piece has its own short text, like a CLAUDE.md. [Read them](aichess/prompts/) or change them in the game.
+- **Advanced rules:** switch pieces off, let pawns look but never touch, block commands, protect files, or add checks for the king.
+- **A teacher:** after the game it explains why each move was good or not, shows the better line, and answers your questions.
+- **Model health:** see tokens, calls, time and how full the AI's memory is, and get tips for using AI economically.
+- **Go back:** rewind to any move and try another line.
+- **Elo:** one scale for people and models, based on how well you steer and understand. Games with your own rules, models or code are unrated.
 
-Your games help make explanations clearer. Nothing is sent unless you say yes.
+## Phone version
 
-**Automatic sharing** is built but not switched on yet. Once it is, Setup asks you once, and you can stop or delete your games at any time.
+A smaller version that needs no computer. Python runs inside the app, and you use your own API key. It has the three problems, but not your own projects, sign-ins or free commands.
 
-**By hand:**
-
-1. When a game ends, click **Download this game to share**. For all your games at once, run `python3 share.py export`.
-2. Open the file and check it. Your player name is replaced by a random code, but **everything you typed is in it**.
-3. [Open a "Share a game" issue](https://github.com/tarakramr99-rgb/AI-chess/issues/new?template=share-a-game.md) and drag the file in. If GitHub refuses the file, zip it first. If the repository is public, everyone can see the file.
-
-## For the project owner
-
-1. Download a file someone sent and check it in:
-   ```bash
-   python3 share.py import ~/Downloads/their-file.json
-   ```
-   Damaged files are refused and duplicates are skipped. Accepted games go to `community/`, one file each.
-2. Read the new files, then commit the ones you want to keep.
-   When the collector runs, `python3 share.py pull` fetches shared games into `inbox/` first.
-3. See which pieces confuse people:
-   ```bash
-   python3 share.py stats
-   ```
-
-Shared games never enter White's instructions or the leaderboard by themselves, because anyone could write anything in them.
+The [web page](https://tarakramr99-rgb.github.io/AI-chess/) for iPhones works in any modern browser. Your key and games stay on your device: the page sends your key only to the AI service you chose.
 
 ## Is it safe?
 
-The AI only proposes moves. Commands run in a locked folder without internet. They can't change files outside it or read your home folder, and the queen and king wait for your OK. If the lock doesn't work on your system, real games don't start.
+The AI only proposes moves. Commands run in a locked folder without internet that can't read your home folder or change files outside it, and the queen and king wait for your OK. If the lock doesn't work on your system, real games don't start.
 
-Keys are stored in `~/.config/ai-chess/`, readable only by you, and never appear in games. What you type and the game's files go to the AI service you chose. Your games stay in `data/`, which Git ignores.
+What you type and the game's files go to the AI service you choose. Your keys and games stay on your device. No lock is perfect, so don't play on a computer with secrets you can't risk. Details: [SECURITY.md](SECURITY.md)
 
-No lock is perfect. Don't play on a computer that holds secrets you can't risk.
+## Share a game
 
-## May I train a model on the games?
+Your games help to make explanations clearer. Nothing is sent unless you say yes.
 
-Not on Claude's texts without permission. [Anthropic's usage policy](https://www.anthropic.com/legal/aup) prohibits using Claude's outputs to train an AI model without its authorization, and other providers have their own rules. Using games to improve questions, rules and explanations is what sharing is for.
+1. When a game ends, click **Download this game to share**.
+2. Check the file. Your name is replaced by a random code, but **everything you typed is in it**.
+3. [Open a "Share a game" issue](https://github.com/tarakramr99-rgb/AI-chess/issues/new?template=share-a-game.md) and drag the file in. Anyone who can see this page can see it.
 
-## Find your way around
+Automatic sharing is built, but not switched on yet.
+
+## Make it your own
+
+Change the engine, the rules or the problems: the [MIT licence](LICENSE) allows it.
 
 | Where | What |
 |---|---|
 | [RULES.md](RULES.md) | the rules, score and Elo |
+| [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) | how the parts fit, for people who want to change them |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how to help, and how to add a problem |
 | [PLAN.md](PLAN.md) | what comes next, and known limits |
-| [HISTORY.md](HISTORY.md) | how the project was built |
-| `aichess/`, `web/` | the game and its page |
-| `problems/` | the coding problems |
-| `simulate.py` | games between computers, and leagues |
-| `collector/` | the server for shared games, not deployed yet |
-| `aichess/config.py` | models, limits and score weights |
-| `tests/` | `python3 -m unittest discover tests` |
+| [HISTORY.md](HISTORY.md) | how the project was built, and what went wrong |
+| [SECURITY.md](SECURITY.md) | what is protected, and how to report a hole |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | data and software by others |
+
+AI services have rules about using their models' texts to train other models. Read them before you use games for that.
+
+Made by [tarakramr99-rgb and Claude Code](CONTRIBUTORS.md). Not connected to Anthropic, OpenAI, Google or Kaggle.

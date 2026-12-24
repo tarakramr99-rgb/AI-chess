@@ -60,3 +60,43 @@ So it separates careless from careful players. One game each cannot rank the two
 - **The locked folder had a hole.** A command could open Mac apps outside it. A test really did open the Calculator. Closed, with a test that guards it.
 - A command could leave a link to a private file that would later be shown or shared. Links are now refused everywhere.
 - Clicking through still earned a little Elo. Checkmate now counts only as far as the player took part.
+
+## 2026-12-24, version 3: a real game, on every device
+**Wanted.** Something to share with friends: files to download for every system and the phone, more AI services, more problems, your own rules and your own code, and the feel of a real game. Free and open source.
+
+**Built**
+- Two more problems, house prices and handwritten digits, with the same kind of hidden check as Titanic.
+- Games on your own code, from a folder or a Git link. The king stands for the goal you choose, such as a plan, a first version or a finished feature, and the next game can go on from there.
+- You say what you want in your own words, and an AI prepares the goal, checklist and rules.
+- The instructions for every model are readable Markdown files, one per part, and players can change them.
+- Texts have a length limit, and old long outputs are shortened before they are read again. Both save tokens.
+- Advanced rules for every piece, enforced by the game and not by asking the AI nicely.
+- Codex, Gemini and OpenRouter as connections.
+- Pieces that move by the rules of chess, rows that show the stage of the work, sounds, confetti, and a faint king who fades while you repair.
+- A teacher who explains the finished game, move by move, with the better line and a small quiz.
+- Join a computer's game at any move.
+- Model health: tokens, calls, time and memory of every model, and tips for playing economically. It never counts for Elo, because then asking for an explanation would cost points.
+- A start page with three ways in: Play, Watch and Create.
+- Three recorded demo games that show every effect without an AI.
+- A phone version that needs no computer, and downloads for Mac, Linux, Windows and Android.
+- The MIT licence.
+
+**Design choices**
+- The phone runs the same Python engine as the computer, so the rules exist only once.
+- A game on your own code works on a copy and ends with a patch. It is never rated or shared.
+- For your own goal the engine gives its opinion, but only the player can say that a point is reached.
+- Gemini works with an API key only, because Google's terms don't allow other programs to use its command-line sign-in.
+
+**Problems found and fixed**
+- The bishop jumped over its own pawns. A check now plays thousands of random games and looks for illegal moves.
+- On the phone, the first program could not start: some browsers refuse one kind of worker in a page without its own address.
+- On the phone, asking for a game that did not exist yet created its folder, and then the game could not start.
+- After a failed final run the "captured" sound drowned out the "no king" sound.
+
+**What the last review found**
+- Two Opus reviewers tried to break version 3 before it went public. One looked for security holes, one played hundreds of random games.
+- **A command could reach files outside its folder** by swapping a folder for a link at the right millisecond. Every folder on the way is now opened by itself, so a swap leads nowhere. A test repeats the attack.
+- **A command could read the settings of other programs on a Mac,** which can hold keys. Other programs are now invisible.
+- Programs could keep running after their move, a clever search pattern could freeze the game, and `Tests/a.py` got around the protection of `tests/a.py`.
+- The patch lost pictures and empty files. Git now builds it.
+- Going back twice, leaving a page while the AI thinks, and damaged save files caused dead ends.

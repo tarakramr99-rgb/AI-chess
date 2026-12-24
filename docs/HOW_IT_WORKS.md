@@ -1,0 +1,83 @@
+# How it works
+
+For people who want to understand or change the game.
+
+```
+you, or a computer player  <->  web page (web/)  <->  server.py
+                                                         |
+                                        game.py: rules, turns, score, snapshots
+                                       /            |              |            \
+                              White picks     pieces propose    sandbox.py    engine grades
+                              a piece         an action         runs it       and gives hints
+                                                         |
+                                     data/: games, transcripts, lines, lessons
+```
+
+## One move
+1. `game.py` works out which pieces may move.
+2. **White** picks one and says why.
+3. That **piece** proposes an action as plain data, such as "read lines 1-20 of train.csv". A model never acts itself.
+4. `rules.py` compares it with your rules. A forbidden action gets one new try.
+5. The queen and king wait for you. Then `pieces.py` carries the action out, and commands run in the locked folder of `sandbox.py`.
+6. The **engine** grades the move in the background. White never sees that.
+7. You judge the move, a snapshot is saved, and White thinks again.
+
+## The files
+| File | Job |
+|---|---|
+| `play.py` | starts the game |
+| `aichess/server.py` | the local web server; refuses requests from other websites |
+| `aichess/game.py` | rules, turns, score, rewinding, final run |
+| `aichess/pieces.py` | what each piece may propose, and how that is carried out |
+| `aichess/prompts/`, `prompts.py` | **the harness:** what every model is told, one Markdown file per part |
+| `aichess/rules.py` | your own rules: blocked commands, protected files, extra checks |
+| `aichess/project.py` | games on your own code, and the patch at the end |
+| `aichess/safe.py`, `sandbox.py` | file access without tricks through links; the locked folder |
+| `aichess/checker.py` | the king's checks for the built-in problems |
+| `aichess/providers.py`, `settings.py` | connections to AI services, keys and roles |
+| `aichess/backend.py` | real or scripted pieces |
+| `aichess/seat.py` | lets a model take your seat |
+| `aichess/store.py`, `cloud.py`, `share.py` | saving, opt-in sharing, export and import |
+| `web/app.js` | the page; `layout()` places the pieces by the rules of chess |
+| `web/demo.js`, `tools/make_demo.py` | the recorded demo games |
+| `phone/` | the phone version |
+| `collector/` | the server for shared games |
+| `tools/package.py`, `phone/android/build.sh` | build the downloads |
+
+## The harness
+A model knows nothing about AI-chess. Each call is built from:
+
+1. [game.md](../aichess/prompts/game.md): what the game is, what the pieces do, and that a model can only propose.
+2. The text of its part, such as [rook.md](../aichess/prompts/rook.md) or [white.md](../aichess/prompts/white.md).
+3. How to write for this player: level and length.
+4. The position: problem, project notes, a `CLAUDE.md` or `AGENTS.md` from the project, files, moves so far, and your rules.
+
+For your own project, [builder.md](../aichess/prompts/builder.md) turns your words into the goal, checklist, notes and rules.
+
+You can read and change every text in the game under **Create > Choose what each piece may do**, or in the files. The texts guide the models. The limits are in the code (`rules.py`, `pieces.py`, `sandbox.py`), so a changed text can't unlock anything.
+
+## The board
+The board is a picture of the work. A move aims for the row of its stage: 4 what you want, 5 know the data, 6 write the program, 7 test it, 8 the king. `choose()` takes the legal chess move that comes closest. If a piece is shut in, a pawn makes way first, so **h4 Rh3** is one step of the game. Which column a piece lands on has no meaning yet.
+
+## Your own goal
+In a game on your own code the king stands for what you want to reach. He is found when all your commands succeed **and** you tick every point on your list. The engine says what it sees for each point, but only you decide. The next game can start from there, and its patch holds all changes since the first one.
+
+## The phone version
+The same Python engine runs in the page through [Pyodide](https://pyodide.org). A page can't wait in the middle of a Python function, so a request that needs the AI or a program is undone, the page fetches the answer, and the request runs again with it. White's programs run in a second page that has no internet and can't reach the app's data (`phone/runner.html`).
+
+## Tests
+| Command | What it checks |
+|---|---|
+| `python3 -m unittest discover tests` | rules, lock, own code, connections, sharing |
+| `node --no-warnings collector/test.mjs` | the collector |
+| `python3 tools/smoke.py` | a whole practice game against a running copy |
+| `python3 phone/android/play_test.py` | a whole practice game by tapping in the Android app |
+
+GitHub runs them on Mac, Linux and Windows for every change. **Release** builds the downloads and first plays a game in the Linux, Windows and Android ones.
+
+## Make a release
+1. Write the changes into `HISTORY.md` and commit them.
+2. Push a tag such as `v3.0.0`. GitHub builds and tests everything and prepares a draft release.
+3. Read the draft, then publish it. Publishing also puts the phone version online.
+
+The Android file is signed with the key in the repository secrets `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASS`. Keep a copy: phones accept an update only if it has the same key.

@@ -1,6 +1,6 @@
-# AI-chess rules (v1)
+# AI-chess rules
 
-**Story.** The white king has vanished. The other 15 pieces search for him. He is found when the finished program runs and passes every check.
+**Story.** The white king has vanished. The other 15 pieces search for him. He is found when the goal is reached: the finished program passes every check, or, in your own code, the points you chose are done.
 
 ## Sides
 - **White, the player (Opus):** picks which piece moves next and says why.
@@ -16,6 +16,21 @@
 | Rook | Sonnet | writes or edits a file |
 | Queen | Sonnet | runs a bash command; powerful, costs 3 steps, needs your OK |
 | King | none | runs the program and all checks; needs your OK |
+
+These are the recommended models. You can choose others in Setup.
+
+## The board
+Pieces move as in chess. A bishop can't jump over a pawn, so a pawn makes way first. The row a piece aims for shows the stage of the work:
+
+| Row | Stage |
+|---|---|
+| 4 | what do you want? |
+| 5 | know the data (or the code) |
+| 6 | write the program |
+| 7 | test it |
+| 8 | the king: final run |
+
+**Bb5** means: bishop to column b, row 5. **h4 Rh3** means: a pawn made way, then the rook moved. The board shows the work; it doesn't decide which piece may go next.
 
 ## Judging a move
 - **Clear:** you understood it. The score rises.
@@ -33,11 +48,23 @@ You judge clarity and fit. The engine judges technical quality. A move that brea
 | 1 | it ran, but a check failed | useful failure; the clock starts |
 | 2 | crashed or produced nothing usable | the clock starts, and the last rook is captured |
 
-**Clock:** 3 troubleshooting moves in total, questions included. If the king still fails after them, it is **stalemate**. There is no loss.
+**No king:** after a failed run a faint king shows where he should have been. He fades with every repair.
+
+**Clock:** 3 repairs in total, questions included. If the king still fails after them, it is **stalemate**. There is no loss.
+
+## Your own project
+- Say in a sentence what you want to build or fix. An AI suggests a goal, a checklist, commands and fitting rules. You check and change them, then save. A new project can start empty.
+- The saved project stays in your problem list. Play it, or let a computer play it and **join in** at any move.
+- You choose the goal: a plan, a first working version, a finished feature, or your own list.
+- The king is found when **every command you gave succeeds and you tick every point on your list**. The engine tells you what it sees; you decide.
+- White works on a copy. You download the changes, or set the next goal from there.
+
+## Advanced rules
+You can switch pieces off, let pawns look at files before they ask, make pieces wait for your OK, block or allow commands, protect files, add checks for the king, change the number of repairs, and set how long explanations may be (45 words by default). The game enforces them, whatever the AI proposes.
 
 ## Score
 - **Evaluation (-10 to +10), shared by both sides:** progress, clarity, engine grades, captures and troubleshooting.
-- **Mate in N:** the fewest moves left, counted from unfinished milestones. It is a count, not a prediction.
+- **Mate in about N:** the steps still open on the usual way to the king: a question, a look at the data, the program, a test, the final run. It is a count, not a prediction. A daring game can be shorter.
 - **Best line:** checkmate first, then clarity, then fewest steps.
 - **Rewind:** go back to any move. This opens a new branch and keeps the old game.
 
@@ -54,7 +81,20 @@ Elo rates whoever sits in **your** seat. White, the pieces and the engine are al
 - White can win without your help, so clicking through earns almost nothing.
 - Saying "unclear" or "I don't understand" never lowers your Elo.
 - Below 10 rated games an Elo is provisional and shown with a "?".
-- Unrated: rewound games, scripted games, games with other models as White, and games where you skip the last question.
+- Unrated: rewound games, scripted games, games with other models, your own rules or your own code, and games where you skip the last question.
+
+## Model health and economy
+Under the board you can open **Model health**: calls, tokens, time, list price, and how full White's memory is. It turns yellow when something needs your attention.
+
+After a game you see how economical it was, next to your usual winning game on the same problem, with up to three concrete tips, such as "ask for a few lines instead of a whole file".
+
+This **does not count for Elo**, on purpose:
+- Mostly the model and the problem decide how many tokens are used, not you.
+- If tokens counted, asking "explain it more simply" would cost you points. Understanding comes first.
+- Different services count tokens differently, so players could not be compared fairly.
+
+## The teacher
+After your last answer, **Teach me this game** explains why moves were good, what would have been better, the best line, and one habit for next time, with a small quiz. You can also ask about any move. It comes last so that your own explanation stays your own, and it never changes your Elo.
 
 ## Computer players
 A Claude model can take your seat. It sees what your screen shows and has the same buttons. You can stop it, then take over from any move.
