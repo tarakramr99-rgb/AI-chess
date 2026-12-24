@@ -82,7 +82,7 @@ def good_url(url):
 
 
 def set_connection(cid, url=None, key=None):
-    if CONNECTIONS.get(cid, {}).get("kind") not in ("anthropic", "openai"):
+    if not isinstance(cid, str) or CONNECTIONS.get(cid, {}).get("kind") not in ("anthropic", "openai"):
         raise ValueError("This connection has nothing to set.")
     with LOCK:
         s = load()

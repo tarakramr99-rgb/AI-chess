@@ -114,7 +114,7 @@ The engine is still an AI model, but it now has a memory of numbers: from each k
 - **Where:** in `data/engine.jsonl` on your computer. Nothing is sent.
 
 ### Training
-Under **Create > What the engine learned** computers can play many games. Each game draws random models. One third gets the engine's advice, one third plays without it, and one third tries moves that were tested too little. The page compares the first two, with a range that shows how sure the numbers are. A run stops at your limit for games, minutes or dollars. The dollar limit counts list prices and estimates the games still running, so the last ones can pass it a little.
+Under **Create > What the engine learned** computers can play many games. Each game draws random models. One third gets the engine's advice, one third plays without it, and one third tries moves that were tested too little. The page compares the first two, with a range that shows how sure the numbers are. A run stops at your limit for games, minutes or dollars. The dollar limit also estimates the games still running, so the last ones can pass it a little. Only Claude Code tells its price. For other services the game counts a high guess, so a run may stop earlier than needed.
 
 From a terminal: `python3 -m aichess.train --help`
 

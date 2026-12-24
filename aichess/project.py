@@ -107,7 +107,7 @@ def plan(b, ask):
         src, name = _source(source, t)
         copy = os.path.join(t, "copy")
         if source:
-            _copy(src, copy)
+            _copy(src, copy, bool(b.get("own_files")))  # a game's own files are read without Git: a command may have changed its settings
         names, look = safe.names(copy) if source else [], ""
         for n in [n for n in names if re.fullmatch(r"(?i)claude\.md|agents\.md|readme(\.\w+)?|package\.json|pyproject\.toml|makefile|requirements\.txt", n)][:4]:
             look += "\n--- %s\n%s" % (n, safe.text(copy, n)[:2500])

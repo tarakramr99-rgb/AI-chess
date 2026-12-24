@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 
 TIMEOUT = 180
+LONGEST = 300_000  # characters in one reply, far more than any move needs
 
 
 class ProviderError(Exception):
@@ -35,6 +36,8 @@ def check(schema, v, where="reply"):
         raise ValueError("%s must be of type %s" % (where, t))
     if "enum" in schema and v not in schema["enum"]:
         raise ValueError("%s must be one of %s" % (where, schema["enum"]))
+    if t == "string" and len(v) > LONGEST:
+        raise ValueError("%s is too long" % where)
     if t == "object":
         for k in schema.get("required", []):
             if k not in v:
@@ -43,6 +46,8 @@ def check(schema, v, where="reply"):
             if k in v:
                 check(s, v[k], k)
     if t == "array":
+        if len(v) > 100:
+            raise ValueError("%s is too long" % where)
         for x in v:
             check(schema["items"], x, where + " item")
 
@@ -59,14 +64,18 @@ def strict(schema):
 
 
 def find_json(text):
-    """Small models wrap JSON in other text. Take the last complete object."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    """Small models wrap JSON in other text. Take the last complete object. Long nonsense is refused: searching it would freeze the game."""
+    if len(text) > LONGEST:
+        raise ValueError("the reply was too long")
+    if text.lstrip().startswith("<think>") and "</think>" in text:
+        text = text[text.rfind("</think>") + 8:]
     try:
         return json.loads(text)
     except ValueError:
         pass
-    dec, i, best = json.JSONDecoder(), text.find("{"), None
-    while i >= 0:
+    dec, i, best, tries = json.JSONDecoder(), text.find("{"), None, 0
+    while i >= 0 and tries < 50:
+        tries += 1
         try:
             best, end = dec.raw_decode(text, i)
             i = text.find("{", end)
@@ -82,7 +91,14 @@ def send(url, data, headers):
     req = urllib.request.Request(url, data, headers)
     try:
         with _open(req, timeout=TIMEOUT) as r:
-            return 200, r.read(20_000_000)
+            raw, end = b"", time.monotonic() + TIMEOUT
+            while True:  # in pieces, because a service that sends a little now and then would never time out
+                part = r.read1(65536)
+                if not part:
+                    return 200, raw
+                raw += part
+                if len(raw) > 5_000_000 or time.monotonic() > end:
+                    raise OSError("the reply was too long or too slow")
     except urllib.error.HTTPError as e:
         return e.code, e.read(3000)
 
@@ -110,13 +126,14 @@ def post(url, body, headers, name):
         raise x
     try:
         return json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ProviderError("%s sent an unreadable reply." % name)
 
 
 def use(read, wrote, cached=0, usd=0, window=0):
     """What one call used. `read` counts everything the model had to read, including the part the service still had `cached`."""
-    n = lambda x: int(x) if isinstance(x, (int, float)) and x > 0 else 0
+    n = lambda x: int(x) if isinstance(x, (int, float)) and 0 < x < 1e12 else 0  # also refuses "infinite"
+    usd = usd if isinstance(usd, (int, float)) and 0 < usd < 1e6 else 0
     return {"read": n(read), "wrote": n(wrote), "cached": n(cached), "usd": float(usd or 0), "window": n(window)}
 
 
@@ -250,7 +267,7 @@ def ask(c, model, system, prompt, schema):
             total.update({k: total[k] + u[k] for k in ("read", "wrote", "cached", "usd")}, window=u["window"])
             check(schema, v)
             return v, total
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             more = "\n\nYour previous reply was not usable: %s. Reply again and follow the format exactly." % e
             why = str(e)
     raise ProviderError("%s did not follow the answer format: %s" % (model, why))

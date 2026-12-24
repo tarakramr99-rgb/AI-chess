@@ -9,6 +9,7 @@ game, and one plays without advice. Comparing the last two shows whether the eng
 import argparse
 import os
 import random
+import re
 import shutil
 import threading
 import time
@@ -49,7 +50,24 @@ def most_parallel(models):
         except (ValueError, OSError):
             memory = 8
         return max(2, min(12, int(memory // 2)))
-    return 200
+    return 50
+
+
+def paid(c):
+    """Does this connection cost money for each call?"""
+    x = settings.CONNECTIONS[c]
+    return not x.get("nokey") and not re.match(r"http://(localhost|127\.0\.0\.1|\[::1\])[:/]", settings.connection(c)["url"])
+
+
+def price(s):
+    """What a game cost. Only Claude Code tells the price. For the others this is a guess that is meant to be too high:
+    10 dollars for a million tokens read and 50 for a million written, and at least half a dollar if no tokens are reported."""
+    usd, unknown = s["cost"], 0
+    for role, u in ((s.get("use") or {}).get("roles") or {}).items():
+        if not u["usd"] and paid(((s.get("setup") or {}).get(role) or {}).get("connection", "anthropic")):
+            guess = u["read"] * 10e-6 + u["wrote"] * 50e-6
+            usd, unknown = usd + guess, unknown or not guess
+    return max(usd, .5) if unknown else usd
 
 
 class Run:
@@ -85,7 +103,10 @@ class Run:
     def _next(self):
         """The number of the next game, or None when a limit is reached."""
         with self.lock:
-            each = self.spent / self.done if self.done else .5
+            ended = self.done + self.failed
+            each = max(.05, self.spent / ended) if ended else .5
+            if self.models and all(not paid(c) for c, _ in self.models):
+                each = 0  # models on this computer cost nothing
             if not self.why:
                 if self.started >= self.games:
                     return None
@@ -138,7 +159,7 @@ class Run:
             seat.run(g)
             g.join()
             with self.lock:
-                self.spent += g.s["cost"]
+                self.spent += price(g.s)
             if g.s["result"]:
                 book.record(dict(g.s, frozen=False), run=self.id, arm=arm)
                 with self.lock:
@@ -176,7 +197,7 @@ def main():
     p.add_argument("--games", type=int, default=20)
     p.add_argument("--minutes", type=float, default=60)
     p.add_argument("--parallel", type=int, default=4, help="games at the same time; limited by your memory when you play with a sign-in")
-    p.add_argument("--cost", type=float, default=5, help="stop at this many dollars at list prices")
+    p.add_argument("--cost", type=float, default=5, help="stop at about this many dollars. Services that don't tell their price are counted with a high guess")
     p.add_argument("--models", default="", help="draw only from these, separated by commas")
     p.add_argument("--mock", action="store_true")
     p.add_argument("--publish", action="store_true")

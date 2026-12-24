@@ -83,11 +83,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Back goes to the start page first, then leaves the app. */
+    /** Back goes to the page before this one. On the first page it leaves the app. */
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("(()=>{const x=document.getElementById('where').textContent||!document.getElementById('game').hidden;"
-            + "if(x)document.getElementById('home').click();return !!x})()", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
+        web.evaluateJavascript("(()=>{const b=document.getElementById('back'),x=!b.hidden;if(x)b.click();return x})()", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
 
     @Override

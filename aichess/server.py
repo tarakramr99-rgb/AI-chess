@@ -1,4 +1,5 @@
 """Local web app. Only this computer can reach it (127.0.0.1)."""
+import contextlib
 import json
 import os
 import re
@@ -155,7 +156,9 @@ def act(path, b):
                 before = get(b["game"])
                 if not before.own:
                     raise ValueError("That game is not on your own code.")
-                b = dict(b, source=before.ws)
+                b = dict(b, source=before.ws, own_files=True)
+            else:
+                b.pop("own_files", None)
             return project.plan(b, lambda *a: fresh().ask("advisor", *a)[0])
         except BackendError as e:
             raise ValueError(str(e))
@@ -355,10 +358,18 @@ def running(port):
         return False
 
 
+def _private():
+    """Games saved by older versions could be read by other people on this computer."""
+    with contextlib.suppress(OSError):
+        os.makedirs(store.DATA, exist_ok=True)
+        os.chmod(store.DATA, 0o700)
+
+
 def serve(backend, port, open_browser=False, app=False):
     """Run the game until Ctrl+C, or until Quit in the Mac app."""
     global BACKEND, PORT, APP
     BACKEND, APP = backend, app
+    _private()
     if app:
         for p in range(port, port + 20):
             if running(p):

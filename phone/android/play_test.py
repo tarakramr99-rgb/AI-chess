@@ -33,6 +33,12 @@ def tap(*texts, seconds=60):
     end, turn = time.time() + seconds, 0
     while time.time() < end:
         ui = screen()
+        busy = find(ui, "Wait")  # the emulated phone itself is slow, not the game
+        if busy:
+            adb("shell", "input", "tap", str(busy[0]), str(busy[1]))
+            adb("shell", "cmd", "statusbar", "collapse")
+            time.sleep(5)
+            continue
         bar = find(ui, "Moves")  # what lies under the bar at the bottom cannot be tapped
         for t in texts:
             p = find(ui, t)
@@ -42,7 +48,7 @@ def tap(*texts, seconds=60):
                 print("tapped" if t not in ("You win!", "Stalemate") else "reached", t, flush=True)
                 return t
         turn += 1
-        if turn % 2 == 0:  # look further down first, then go back up
+        if turn % 2 == 0 and "org.aichess.game" in ui:  # look further down first, then go back up
             adb("shell", "input", "swipe", "500", "1300", "500", "800" if turn % 16 < 9 else "1900", "200")
     shot("stuck")
     print(adb("logcat", "-d", "-s", "AIchess").decode("utf-8", "replace")[-3000:])

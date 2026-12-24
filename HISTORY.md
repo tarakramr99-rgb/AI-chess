@@ -111,4 +111,11 @@ So it separates careless from careful players. One game each cannot rank the two
 
 **An engine that learns**
 - The plan was a thousand games between computers. One real game costs about half a dollar, so the engine first learns from the games people play anyway, for free. Training by computers is optional and has a cost limit.
+- A Back button and the browser's own Back work on every page, and half-written text is kept.
 - Every third training game plays without the engine's advice. Without that comparison nobody could say whether it helps.
+
+**What the third review found**
+- **The dollar limit of the training did nothing with API keys,** because only Claude Code tells its price. Other services are now counted with a high guess.
+- A long nonsense reply from an AI service could freeze the game, and a very slow one could hold it for hours. Both are now cut off.
+- Saved games could be read by other people on the same computer. They are now private.
+- Tools used to build the releases are now fixed to exact versions, so nobody can swap them.

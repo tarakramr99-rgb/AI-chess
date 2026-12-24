@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Build the app
@@ -51,16 +51,18 @@ jobs:
           done
           if [ "$i" = 100 ]; then echo "The phone did not start"; adb devices; tail -40 emulator.txt; exit 1; fi
           adb shell settings put global window_animation_scale 0
+          adb shell settings put global hide_error_dialogs 1
           adb shell input keyevent 82
+          sleep 20  # the phone is still busy right after the start
           adb install *-android.apk
           python3 phone/android/play_test.py
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: android-pictures
           path: "*.png"
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: download-android
           path: "*-android.apk"

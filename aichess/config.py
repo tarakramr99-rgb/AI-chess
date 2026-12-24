@@ -2,6 +2,7 @@
 import os
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+os.umask(0o077)  # games hold what you typed: other people on this computer must not read them
 DATA = os.path.realpath(os.environ.get("AICHESS_DATA", os.path.join(ROOT, "data")))
 
 MODELS = {

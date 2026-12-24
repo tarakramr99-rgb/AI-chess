@@ -125,3 +125,4 @@ dialog.text{width:min(720px,94vw);max-height:88vh;background:var(--pane);color:v
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.card h3{margin:16px 0 4px}progress{accent-color:var(--go)}
 #meaning{margin:4px 0 0;padding:0 0 0 32px;font-size:12px;color:#8f8a82}@media(max-width:760px){#meaning{padding:0}}
 .p .tool{position:absolute;left:0;right:0;bottom:1%;text-align:center;font-size:clamp(8px,1.05vw,13px);line-height:1;font-weight:700;color:#1d1c1a;pointer-events:none}@media(max-width:760px){.p .tool{font-size:clamp(8px,2.6vw,13px)}}
+#back{background:#38352f;border:0;padding:6px 12px;display:flex;gap:6px;align-items:center}#back[hidden]{display:none}@media(max-width:760px){#back{padding:6px 10px}#back span{display:none}}

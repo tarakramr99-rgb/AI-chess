@@ -69,9 +69,13 @@ check('programs run on the phone', /king [01]$/.test(moves), await ev('s.moves.a
 check('the page has no wide content', await ev('document.documentElement.scrollWidth <= innerWidth'));
 await wait(1500); // the game is saved shortly after the last change
 await cmd('Page.navigate', { url });
+await until("typeof s != 'undefined' && !!s?.result"); // you are where you were
+await ev("$('home').click()");
 await until("!!document.querySelector('#cont')");
 await ev("document.querySelector('#cont').click()");
 await until('!!s?.result');
+await ev('history.back()');
+await until("!!document.querySelector('#cont')");
 check('the game is still there after a restart', true);
 const before = await ev("api('/api/setup').then((x) => x.games)"), after = await ev("api('/api/clean', { keep: '' }).then(() => api('/api/setup')).then((x) => x.games)");
 check('finished games can be deleted', before == 1 && after == 0, before + ' ' + after);

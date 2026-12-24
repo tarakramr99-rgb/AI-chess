@@ -9,6 +9,7 @@ const RATED = { clear: 'clear', unclear: 'unclear', not_wanted: 'not wanted' };
 const plain = (p) => p.replace(/^model:/, '');
 let s = null, more_files = [], extra = '', home = null, sel = null, files = null, fileName = '', filesKey = '', turnKey = '', hintAt = -1, adv = null, busy = false, visit = 0, sentAt = -1, timer, set = null, who = 'me';
 
+const LATE = Error('This page came too late: you already went somewhere else.');
 async function api(path, body) {
   if (window.PHONE) return Phone(path, body);
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -16,7 +17,7 @@ async function api(path, body) {
   if (!r.ok) throw Error(j.error);
   return j;
 }
-const fail = (e) => { $('err').textContent = e ? e.message || e : ''; if (e) scrollTo(0, 0); };
+const fail = (e) => { if (e == LATE) return; $('err').textContent = e ? e.message || e : ''; if (e) scrollTo(0, 0); };
 async function send(path, body = {}) {
   if (s?.demo) return fail('This is a demo. Choose "Play it myself" to start a real game.');
   if (busy) return sentAt == visit ? null : fail('The AI is still working on your last click. Try again in a moment.');
@@ -29,13 +30,46 @@ async function send(path, body = {}) {
 }
 
 /* ---------- start, rules and setup pages ---------- */
-function page(html, where = '') {
-  visit++; clearTimeout(timer); Demo.stop(); s = null; filesKey = ''; closeOver(); $('game').hidden = true; $('page').hidden = false; $('page').innerHTML = html; $('where').textContent = where; fail(''); scrollTo(0, 0);
+/* Every page and game has a place in the browser's history, so Back and Forward work as on any website.
+   Pages with a lot of typing are kept as they were. */
+const KEEP = ['own', 'next', 'saved', 'advanced'];
+let place = null, kept = {};
+async function get(path) { // an answer to an earlier click is ignored once you are on another page
+  const at = visit, x = await api(path);
+  if (at != visit) throw LATE;
+  return x;
+}
+function goTo(name, arg = null) {
+  const key = name + (name == 'game' || name == 'demo' ? arg : '');
+  if (place?.key == key) { place.arg = arg; history.replaceState(place, ''); return; }
+  leave();
+  const depth = place ? place.depth + 1 : 0;
+  place = { name, arg, key, depth };
+  for (const d in kept) if (d >= depth) delete kept[d];
+  history[depth ? 'pushState' : 'replaceState'](place, ''); $('back').hidden = !depth;
+}
+function leave() {
+  if (place && KEEP.includes(place.name)) kept[place.depth] = { key: place.key, nodes: [...$('page').childNodes], where: $('where').textContent, ownRules, adv };
+}
+async function reopen(to) {
+  leave(); clearTimeout(timer); Demo.stop(); visit++; s = null; place = to; $('back').hidden = !to.depth;
+  const k = kept[to.depth];
+  if (k?.key == to.key) {
+    page('', k.where, to.name, to.arg); $('page').append(...k.nodes); ({ ownRules, adv } = k);
+    for (const [b, text] of [['plan', 'planmsg'], ['mkown', 'ownmsg']]) if ($(b)) { $(b).disabled = false; $(text).textContent = ''; }
+    return;
+  }
+  const open = { start, rules, setup: () => setup(), advanced: () => advanced(), own: () => own(), next: () => own(to.arg), engine: () => engineRoom(to.arg), game: async () => show(await get('/api/state?id=' + to.arg)), demo: () => Demo.play(to.arg) }[to.name];
+  try { await (open || start)(); } catch (e) { if (e == LATE) return; await start(); fail(e); }
+}
+addEventListener('popstate', (e) => { if (e.state?.key) reopen(e.state).catch(fail); });
+function page(html, where, name, arg) {
+  goTo(name, arg); visit++; clearTimeout(timer); Demo.stop(); s = null; filesKey = ''; closeOver(); $('game').hidden = true; $('page').hidden = false; $('page').innerHTML = html; $('where').textContent = where; fail(''); scrollTo(0, 0);
 }
 const pieceList = () => `<div class="pieces">${Object.keys(ABOUT).map((p) => `${icon(p)}<div><strong>${p[0].toUpperCase() + p.slice(1)}</strong> ${ABOUT[p]}</div>`).join('')}</div>`;
 const MODES = { me: ['pawn', 'Play', 'Safe standard rules. Just start.'], pc: ['knight', 'Watch', 'See demos, or a computer play.'], make: ['rook', 'Create', 'Your own code, rules and models.'] };
 async function start() {
-  home = await api('/api/home');
+  home = await get('/api/home');
   $('quit').hidden = !home.app;
   const st = home.setup, ready = st.practice || st.ready;
   page(`<div class="two"><div><h1>Find the missing king</h1><p class="lead">An AI solves a coding problem in front of you, one chess move at a time. You decide where it goes.</p>
@@ -53,7 +87,7 @@ async function start() {
   <div class="row"><button class="go" id="new" ${ready ? '' : 'disabled'}>Start game</button>${localStorage.game ? '<button id="cont">Continue last game</button>' : ''}</div>
   <p class="dim" style="margin-top:10px">${st.practice ? 'Practice mode: scripted pieces, no AI.' : home.phone ? 'Real games use your own AI key.' : 'Real games use your own AI account or computer.'}${home.phone ? ` <button class="link" data-practice="${st.practice ? '' : 1}">${st.practice ? 'Play with real AI' : 'Try it without AI'}</button>` : ''}</p></div></div></div>
   <div class="stack"><div class="card"><h2>Your search party</h2>${pieceList()}</div>
-  <div class="card"><h2>Leaderboard</h2>${home.board.length ? `<table><tr><th>Player</th><th class="num">Elo</th><th class="num">Rated games</th></tr>${home.board.map((r) => `<tr><td>${esc(plain(r.player))}${r.player.startsWith('model:') ? ' <span class="dim">computer</span>' : ''}</td><td class="num">${r.elo}${r.games < home.provisional ? '?' : ''}</td><td class="num">${r.games}</td></tr>`).join('')}</table><p class="dim">? = provisional, fewer than ${home.provisional} rated games.</p>` : '<p class="dim" style="margin-top:6px">No rated games yet. People and computers share one scale.</p>'}</div></div></div>`);
+  <div class="card"><h2>Leaderboard</h2>${home.board.length ? `<table><tr><th>Player</th><th class="num">Elo</th><th class="num">Rated games</th></tr>${home.board.map((r) => `<tr><td>${esc(plain(r.player))}${r.player.startsWith('model:') ? ' <span class="dim">computer</span>' : ''}</td><td class="num">${r.elo}${r.games < home.provisional ? '?' : ''}</td><td class="num">${r.games}</td></tr>`).join('')}</table><p class="dim">? = provisional, fewer than ${home.provisional} rated games.</p>` : '<p class="dim" style="margin-top:6px">No rated games yet. People and computers share one scale.</p>'}</div></div></div>`, '', 'start');
   mode();
 }
 function mode() { // show only what belongs to Play, Watch or Create
@@ -98,7 +132,7 @@ async function own(from) {
   <label ${from ? 'hidden' : ''}>Folder of its Python environment, if it needs packages<input id="otools" placeholder="~/projects/my-app/.venv" spellcheck="false"></label><p class="dim">The locked folder has no internet and can't install anything.</p>
   ${area('onotes', 'Notes for White, like a CLAUDE.md', 'Scope, style, what to leave alone. White and every piece read this before each move. A CLAUDE.md or AGENTS.md in your project is read too.', '', 4)}
   <p style="margin-top:10px"><strong>Rules for this project</strong></p><ul id="orules"></ul></details>
-  <div class="row"><button class="go" id="mkown">Save and get ready</button><button id="home2">Cancel</button></div><p id="ownmsg" role="status"></p></div></div>`, 'My own project');
+  <div class="row"><button class="go" id="mkown">Save and get ready</button><button id="home2">Cancel</button></div><p id="ownmsg" role="status"></p></div></div>`, 'My own project', from ? 'next' : 'own', from);
   $('mkown').dataset.game = from?.game || '';
   $('ofar').onchange = () => { const x = HOW_FAR[$('ofar').value]; if (x) $('opoints').value = x[1].join('\n'); };
 }
@@ -127,11 +161,11 @@ async function makeOwn() {
     page(`<h1>Your game is saved</h1><p class="lead">${esc(p.title)}</p><div class="card" style="max-width:720px"><p>From now on it is in the problem list. Play it yourself, or watch a computer play it.</p>${p.left_out.length ? `<details><summary>${p.left_out.length} files were left out</summary><p class="dim">${p.left_out.map(esc).join('<br>')}</p></details>` : ''}
     ${!p.before ? '<p>You win when you confirm every point on your list.</p>' : `<h3 style="margin-top:12px">The commands before the game</h3><pre class="cmd">${esc(p.before)}</pre>${p.already_passes ? '<p class="bad">They already succeed, so they do not show that the goal is reached. Your own points decide.</p>' : '<p>They fail now, as they should. If a command fails because of a mistake in the command itself, correct it first: White cannot repair that.</p>'}`}
     <div class="row"><button class="go" data-own="me">Play it</button><button data-own="pc">Watch a computer play it</button></div>
-    <p style="margin-top:14px"><strong>First time?</strong> One game between computers shows whether the goal can be reached, in how many steps and at what cost. It takes a few minutes and is only a rough guide.</p><div class="row"><button data-bench="${esc(p.id)}">Play one benchmark game${home?.setup.practice ? '' : ' (about $0.40 to $0.70)'}</button></div></div>`, 'My own project');
+    <p style="margin-top:14px"><strong>First time?</strong> One game between computers shows whether the goal can be reached, in how many steps and at what cost. It takes a few minutes and is only a rough guide.</p><div class="row"><button data-bench="${esc(p.id)}">Play one benchmark game${home?.setup.practice ? '' : ' (about $0.40 to $0.70)'}</button></div></div>`, 'My own project', 'saved');
   } catch (e) { if (at != visit) return; b.disabled = false; $('ownmsg').textContent = ''; fail(e); }
 }
 async function advanced(note = '', r) {
-  adv = r ? { ...adv, rules: r } : await api('/api/rules');
+  adv = r ? { ...adv, rules: r } : await get('/api/rules');
   const x = adv.rules, box = (g, p, l) => `<label class="ck"><input type="checkbox" data-${g}="${p}" ${x[g].includes(p) ? 'checked' : ''}>${l}</label>`;
   page(`<h1>Advanced rules</h1><p class="lead">Decide what each piece may do. The game itself enforces these rules, whatever the AI wants. Games with your own rules are unrated.</p>${note ? `<p class="ok" role="status" style="margin-bottom:12px">${esc(note)}</p>` : ''}<div class="stack">
   <div class="card rule">${icon('pawn')}<div><h2>Pawns</h2><label class="ck"><input type="checkbox" id="rlook" ${x.pawn_look ? 'checked' : ''}>May look before they ask</label><p class="dim">A pawn may list, read or search files once, so its questions fit better. It can never change anything.</p></div></div>
@@ -145,7 +179,7 @@ async function advanced(note = '', r) {
   <div class="card rule">${icon('knight')}<div><h2>Length of texts</h2><label>Longest explanation, in words<input id="rwords" type="number" min="15" max="200" value="${x.words}" style="max-width:110px"></label><p class="dim">Short texts are easier to follow and use fewer tokens.</p></div></div>
   <div class="card rule">${icon('bishop')}<div><h2>Instructions for each piece</h2><p class="dim">Like a CLAUDE.md for every part. The models know nothing about this game until they read these. Changing them changes how they think, never what they may do.</p>
   ${Object.entries(adv.prompts).map(([k, p]) => `<details class="told"><summary>${esc(p.title)}${x.prompts[k] ? ' <b class="ok">changed</b>' : ''}</summary><textarea data-told="${k}" rows="12" maxlength="8000" aria-label="${esc(p.title)}">${esc(x.prompts[k] || p.text)}</textarea><button data-orig="${k}">Back to the original</button></details>`).join('')}</div></div></div>
-  <div class="row"><button class="go" id="saverules">Save rules</button><button id="resetrules">Back to the normal rules</button><button id="home2">Start page</button></div><p class="dim" style="margin-top:8px">New rules count from the next game. Whatever you choose, commands always run in the locked folder, and the queen and king always wait for your OK.</p>`, 'Advanced rules');
+  <div class="row"><button class="go" id="saverules">Save rules</button><button id="resetrules">Back to the normal rules</button><button id="home2">Start page</button></div><p class="dim" style="margin-top:8px">New rules count from the next game. Whatever you choose, commands always run in the locked folder, and the queen and king always wait for your OK.</p>`, 'Advanced rules', 'advanced');
 }
 function readRules() {
   const l = (i) => $(i).value.split('\n'), c = (g) => [...document.querySelectorAll(`[data-${g}]`)].filter((e) => e.checked).map((e) => e.getAttribute('data-' + g));
@@ -158,11 +192,11 @@ function rules() {
   <li>The queen and the king wait for your OK before anything runs.</li><li>If the final run fails, White has three repair moves. After that it is stalemate. Nobody loses.</li>
   <li>At the end, explain the program in your own words to get your Elo.</li></ol></div>
   <div class="card"><h2>The board</h2><p>The board is a picture of the work, not a real chess game: White moves several times in a row, and you answer instead of moving pieces.</p><p style="margin-top:8px">Each piece still moves by the rules of chess. If a pawn is in the way, it steps forward first. <strong>The rows show how far the work is, from 0% to 100%.</strong> When something breaks, the pieces fall back. The column has no meaning, so no square is a wrong one.</p><p style="margin-top:8px">Under each piece you see what it does: <strong>ask, search, read, write</strong> or <strong>bash</strong> (run a command). The king hides somewhere in the last row.</p></div>
-  <div class="card"><h2>The score</h2><p>The bar beside the board is shared: high means you are both close to a working program that you understand.</p><p style="margin-top:8px"><strong>Mate in 3</strong> means at least three more moves are needed.</p><h2 style="margin-top:16px">The board</h2><p>Pieces move by the rules of chess. The <strong>row</strong> a piece aims for shows the stage of the work: 4 what you want, 5 know the data, 6 write the program, 7 test it, 8 the king. If a piece is shut in, a pawn steps aside first. Names such as <strong>Bb5</strong> mean: bishop to column b, row 5.</p><p style="margin-top:8px">The fog lifts as the work progresses. Asking for help never lowers your Elo. Hints cost a little.</p></div></div>`, 'How to play');
+  <div class="card"><h2>The score</h2><p>The bar beside the board is shared: high means you are both close to a working program that you understand.</p><p style="margin-top:8px"><strong>Mate in 3</strong> means at least three more moves are needed.</p></div></div>`, 'How to play', 'rules');
 }
 const dot = (n, ok) => `<b class="${ok ? 'done' : ''}">${ok ? '✓' : n}</b>`;
 async function setup(note = '') {
-  set = await api('/api/setup');
+  set = await get('/api/setup');
   const used = [...new Set(Object.entries(set.roles).filter(([k]) => k != 'judge').map(([, r]) => r.connection))], c = set.connections, sh = set.sharing;
   const conn = (x) => {
     const body = x.kind == 'codex'
@@ -181,7 +215,7 @@ async function setup(note = '') {
   <div style="margin-top:10px">${Object.entries(set.role_names).map(([r, n]) => `<div class="role"><span>${esc(n)}</span><select aria-label="Connection for ${esc(n)}" data-rc="${r}">${c.map((x) => `<option value="${x.id}" ${set.roles[r].connection == x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><input aria-label="Model for ${esc(n)}" data-rm="${r}" list="claudes" value="${esc(set.roles[r].model)}"></div>`).join('')}</div><datalist id="claudes">${set.seats.map((m) => `<option>${m}</option>`).join('')}</datalist>
   <div class="row"><button class="go" id="saveroles">Save line-up</button><button id="testroles">Test all connections</button><button id="recommended">Use the recommended line-up</button></div><p class="dim" id="tested" role="status"></p></div></div>
   <div class="card step">${dot(4, sh.asked || !sh.available)}<div><h2>Help improve the game (optional)</h2>${sharing(sh)}</div></div>
-  ${set.phone && set.games > 1 ? `<div class="card"><h2>Space</h2><p>${set.games} games are saved on this device, with up to 2 MB each. Your Elo stays when you delete them.</p><div class="row"><button class="no" id="clean">Delete finished games, except the last one</button></div></div>` : ''}</div>`, 'Setup');
+  ${set.phone && set.games > 1 ? `<div class="card"><h2>Space</h2><p>${set.games} games are saved on this device, with up to 2 MB each. Your Elo stays when you delete them.</p><div class="row"><button class="no" id="clean">Delete finished games, except the last one</button></div></div>` : ''}</div>`, 'Setup', 'setup');
 }
 function sharing(h) {
   if (!h.available) return `<p>${set?.phone ? 'The phone version never sends your games.' : 'Automatic sharing is not connected yet.'} You can still download a finished game and send it yourself.</p>`;
@@ -462,6 +496,7 @@ function celebrate(g) {
 const behind = (off) => ['top', 'page', 'game'].forEach((x) => ($(x).inert = off)); // the page behind the window can't be reached
 const closeOver = () => { $('over').hidden = true; behind(false); $('confetti')?.remove(); };
 function show(n) {
+  goTo(n.demo ? 'demo' : 'game', n.demo ? n.id.replace('demo-', '') : n.id);
   if (!!s?.demo != !!n.demo) visit++;
   if (s?.id == n.id) sounds(s, n); else closeOver();
   if (s?.id != n.id) { $('board').innerHTML = ''; sel = null; filesKey = turnKey = extra = ''; fileName = ''; hintAt = -1; }
@@ -498,8 +533,8 @@ const SAID = { g: 'you answered a question', d: 'the data or code is known', c: 
 const where = (p) => { const [a, ...x] = p.split(' '), k = [...a].filter((c) => SAID[c]).map((c) => SAID[c]); return (k.length ? k.join(', ') : 'Start') + x.map((y) => (y == 'broke' ? ', the last move broke' : `, ${y.slice(6)} repairs left`)).join(''); };
 let roomTimer;
 async function engineRoom(problem) {
-  const x = await api('/api/engine?problem=' + encodeURIComponent(problem));
-  home ||= await api('/api/home');
+  const x = await get('/api/engine?problem=' + encodeURIComponent(problem));
+  home ||= await get('/api/home');
   page(`<h1>What the engine learned</h1><p class="lead">Every finished game teaches it: how the game ended, which moves were clear, where you went back, and what you say at the end. Only numbers and your own notes are kept, on this ${window.PHONE ? 'phone' : 'computer'}.</p>
   <label style="max-width:480px">Problem<select id="room">${home.problems.map((p) => `<option value="${esc(p.id)}" ${p.id == problem ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select></label>
   <div class="two" style="margin-top:14px"><div class="card" id="learned"></div>${window.PHONE ? '' : `<div class="card"><h2>Let computers play to teach it</h2><p class="dim">Each game draws random models for every role. Some games try new moves, some follow the engine's advice, and some play without it, so you can see whether the advice helps.</p>
@@ -507,7 +542,7 @@ async function engineRoom(problem) {
   <label>Games at the same time<input id="tp" type="number" min="1" max="${x.most}" value="${Math.min(4, x.most)}"></label><label>Dollars at most<input id="tc" type="number" min="0" max="10000" step="1" value="5"></label></div>
   <details style="margin-top:8px"><summary class="dim">Models it may draw</summary><label>Separated by commas<textarea id="tmodels" rows="3" spellcheck="false">${esc(x.pool.join(', '))}</textarea></label></details>
   <p class="${x.practice ? 'dim' : 'bad'}" style="margin-top:8px">${x.practice ? 'Practice mode: scripted pieces play for free. Their numbers are kept apart and only test the trainer.' : `These are real games. In our tests one game used about $0.40 to $1.05 at list prices, or the same amount of your plan. This computer can run up to ${x.most} at the same time.`}</p>
-  <div class="row"><button class="go" data-train="1">Start training</button><button class="no" data-train="" id="tstop" hidden>Stop</button></div><div id="trun" role="status"></div></div>`}</div><div class="row"><button data-go="start">Start page</button></div>`, 'Engine');
+  <div class="row"><button class="go" data-train="1">Start training</button><button class="no" data-train="" id="tstop" hidden>Stop</button></div><div id="trun" role="status"></div></div>`}</div><div class="row"><button data-go="start">Start page</button></div>`, 'Engine', 'engine', problem);
   $('room').onchange = () => engineRoom($('room').value).catch(fail);
   drawRoom(x, problem);
 }
@@ -601,6 +636,7 @@ async function click(b) {
   if (d.save) { const u = document.querySelector(`[data-url=${d.save}]`), k = document.querySelector(`[data-key=${d.save}]`); await api('/api/setup/connection', { id: d.save, ...(u ? { url: u.value } : {}), ...(k.value ? { key: k.value } : {}) }); return setup('Saved.'); }
   if (d.share != null) { const h = (await api('/api/setup/sharing', { on: d.share == '1' })).sharing; if (s) { home.setup.sharing = h; turnKey = ''; return turn(); } return setup('Your choice is saved.'); }
   switch (b.id) {
+    case 'back': return history.back();
     case 'home': case 'home2': return start();
     case 'quit': await api('/api/quit', {}); clearTimeout(timer); document.body.innerHTML = '<p style="padding:60px 20px;text-align:center;font-size:18px">AI-chess is closed. You can close this page too.</p>'; return;
     case 'sound': Fun.toggle(); return soundLabel();
@@ -611,7 +647,7 @@ async function click(b) {
     case 'saverules': adv.rules = readRules(); await api('/api/rules', { rules: adv.rules }); return advanced('Your rules are saved.');
     case 'resetrules': await api('/api/rules', { rules: adv.default }); return advanced('The normal rules are back.');
     case 'new': if (who == 'me') localStorage.name = $('name').value; return send('/api/new', { custom: who == 'make', model: who == 'pc' ? $('model').value : null, player: $('name').value, level: $('level').value, problem: $('prob').value });
-    case 'cont': return show(await api('/api/state?id=' + localStorage.game));
+    case 'cont': return show(await get('/api/state?id=' + localStorage.game));
     case 'hint': { const g = s, k = s.moves.length; await send('/api/hint'); if (s?.id == g.id && !s.demo && s.hints > g.hints) { hintAt = k; draw(); } return; }
     case 'saveroles': await api('/api/setup/roles', { roles: lineup() }); return setup('The line-up is saved.');
     case 'recommended': await api('/api/setup/recommended', {}); return setup('The recommended line-up is back.');
@@ -634,4 +670,4 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key == 'Escape' && !$('over').hidden) closeOver(); });
 const soundLabel = () => { $('sound').textContent = Fun.on() ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', Fun.on()); };
 soundLabel();
-start().catch(fail);
+(history.state?.key ? reopen(history.state) : start()).catch(fail); // after a reload you are where you were

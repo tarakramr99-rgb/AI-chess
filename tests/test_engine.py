@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 TMP = tempfile.TemporaryDirectory()
 os.environ.setdefault("AICHESS_DATA", TMP.name)
 os.environ.setdefault("AICHESS_CONFIG", os.path.join(TMP.name, "settings.json"))
-from aichess import book, store, train  # noqa: E402
+from aichess import book, providers, store, train  # noqa: E402
 from aichess.backend import Mock  # noqa: E402
 from aichess.game import Game, IllegalMove  # noqa: E402
 
@@ -62,6 +62,20 @@ class Book(unittest.TestCase):
         self.assertEqual((len(mine), mine[0]["back"], mine[0]["person"]), (1, True, True))
         self.assertNotIn("Ann", str(mine))  # numbers only
 
+    def test_the_cost_limit_also_holds_without_a_price(self):
+        s = {"cost": 0, "setup": {r: {"connection": "openai", "model": "m"} for r in ("player", "pawn")}, "use": {"roles": {"player": {"usd": 0, "read": 100_000, "wrote": 10_000}}}}
+        self.assertAlmostEqual(train.price(s), 1.5)
+        s["use"]["roles"]["pawn"] = {"usd": 0, "read": 0, "wrote": 0}  # a service that reports nothing
+        self.assertAlmostEqual(train.price(s), 1.5)
+        s["use"]["roles"].pop("player")
+        self.assertEqual(train.price(s), .5)
+        s["setup"]["pawn"]["connection"] = "ollama"
+        self.assertEqual(train.price(s), 0)
+        r = train.Run("titanic", games=500, minutes=1, cost=3, parallel=500, models=["openai:m"])
+        self.assertEqual(r.parallel, 50)
+        r.failed, r.spent = 2, 3
+        self.assertIsNone(r._next())
+
     def test_training_stops_at_every_limit_and_leaves_no_games(self):
         r = train.start(problem="titanic", games=12, minutes=5, cost=0, parallel=6, mock=True, seed=1)
         self.assertRaises(ValueError, train.start, problem="titanic", mock=True)
@@ -82,6 +96,32 @@ class Book(unittest.TestCase):
         self.assertEqual(r.why, "the cost limit is reached")
         for bad in ({"games": 0}, {"minutes": "x"}, {"cost": -1}, {"parallel": 5000}, {"problem": "../x"}):
             self.assertRaises(ValueError, train.Run, **dict({"problem": "titanic", "mock": True}, **bad))
+
+
+class Replies(unittest.TestCase):
+    def test_nonsense_from_a_service_cannot_freeze_the_game(self):
+        t = time.time()
+        for text in ("{" * 250_000, "{" * 5_000_000, "<think>" * 40_000, '{"a":' * 50_000):
+            self.assertRaises((ValueError, RecursionError), providers.find_json, text)
+        self.assertLess(time.time() - t, 5)
+        self.assertEqual(providers.use(float("inf"), float("nan"), usd=float("nan")), dict(read=0, wrote=0, cached=0, usd=0.0, window=0))
+        self.assertRaises(ValueError, providers.check, {"type": "array", "items": {"type": "string"}}, ["x"] * 101)
+
+    def test_a_slow_service_is_ended(self):
+        class Slow:
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def read1(self, n): time.sleep(.02); return b"x"
+        old = providers._open, providers.TIMEOUT
+        providers._open, providers.TIMEOUT = (lambda *a, **k: Slow()), .3
+        try:
+            self.assertRaises(OSError, providers.send, "https://example.com", b"", {})
+        finally:
+            providers._open, providers.TIMEOUT = old
+
+    def test_games_are_private(self):
+        store.append("private.jsonl", {})
+        self.assertEqual(os.stat(store.path("private.jsonl")).st_mode & 0o077, 0)
 
 
 if __name__ == "__main__":
