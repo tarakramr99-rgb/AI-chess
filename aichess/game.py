@@ -422,7 +422,7 @@ class Game:
                 fn()
             except Exception as e:  # show it and offer Retry instead of hanging
                 with self.lock:
-                    self.s.update(status="error", error=str(e) if isinstance(e, BackendError) else repr(e))
+                    self.s.update(status="error", error=str(e) if isinstance(e, BackendError) else "Something unexpected went wrong. Your game is saved, so try again. (%s)" % repr(e)[:300])
                     self.save()
         return run
 
@@ -780,7 +780,7 @@ class Game:
     def rated(self):
         """Elo needs equal conditions: a full game with the standard White, pieces, engine and rules."""
         s, seat = self.s, {"judge": 0}
-        return (s["backend"] == "live" and not s.get("training") and not s["parent"] and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
+        return (s["backend"] == "live" and not s.get("training") and not s.get("mixed") and not s["parent"] and s["rules"] == RULES and not self.own and self.custom == own_rules.DEFAULT
                 and dict(s["models"], **seat) == dict(MODELS, **seat))
 
     def recap(self, text):

@@ -8,9 +8,9 @@ You don't need to know how to code. Play on a computer or phone, with the AI you
 
 ![A failed final run, two repairs, and then the king is found](docs/demo.gif)
 
-| Watch the trailer (1 minute, with sound) | Watch how to install and play |
-|---|---|
-| [![Trailer](docs/promo.jpg)](docs/promo.mp4) | [![How to play](docs/howto.jpg)](docs/howto.mp4) |
+| Trailer (1 minute, with sound) | How to install and play (2 minutes) | On Android (1 minute) |
+|---|---|---|
+| [![Trailer](docs/promo.jpg)](docs/promo.mp4) | [![How to play](docs/howto.jpg)](docs/howto.mp4) | [<img src="docs/phone.jpg" height="170" alt="On Android">](docs/phone.mp4) |
 
 ## The pieces
 

@@ -1,4 +1,4 @@
-// Record the two videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto]
+// Record the three videos and the animated picture for the README:  node tools/make_video.mjs [promo|howto|phone]   (phone needs python3 phone/build.py first)
 // Needs Chrome and ffmpeg. Everything seen is the real page; music and sounds are made here, so nothing needs a licence.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), KIND = process.argv[2] || 'promo';
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = KIND == 'promo' ? 8871 : 8872;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'aichess-video-')), PORT = { promo: 8871, howto: 8872, phone: 8873 }[KIND], PHONE = KIND == 'phone';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const game = spawn('python3', ['play.py', '--mock', '--no-browser', '--port', PORT], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, AICHESS_DATA: TMP + '/data', AICHESS_CONFIG: TMP + '/settings.json' } });
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + TMP + '/chrome', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const game = spawn('python3', PHONE ? ['-m', 'http.server', PORT, '--bind', '127.0.0.1'] : ['play.py', '--mock', '--no-browser', '--port', PORT], { cwd: PHONE ? ROOT + '/dist/phone' : ROOT, stdio: 'ignore', env: { ...process.env, AICHESS_DATA: TMP + '/data', AICHESS_CONFIG: TMP + '/settings.json' } });
+const chrome = spawn(CHROME, ['--headless=new', ...(PHONE ? ['--force-device-scale-factor=2'] : []), '--remote-debugging-port=0', '--user-data-dir=' + TMP + '/chrome', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 process.on('exit', () => { chrome.kill(); game.kill(); }); // also after an error
 const port = await new Promise((r) => { let t = ''; chrome.stderr.on('data', (d) => { t += d; const m = t.match(/ws:\/\/[^:]+:(\d+)/); if (m) r(m[1]); }); });
 const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type == 'page');
@@ -29,10 +29,11 @@ ws.onmessage = (e) => {
 const ev = async (expression) => { const r = await cmd('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description); return r.result.value; };
 
 await cmd('Page.enable');
-await cmd('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+await cmd('Emulation.setDeviceMetricsOverride', PHONE ? { width: 400, height: 800, deviceScaleFactor: 0, mobile: true } : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 for (let i = 0; i < 40; i++) { try { await fetch(`http://localhost:${PORT}/`); break; } catch { await wait(250); } }
 await cmd('Page.navigate', { url: `http://localhost:${PORT}/` });
 await wait(1000);
+if (PHONE) { for (let i = 0; i < 100 && !(await ev("!!document.querySelector('[data-practice]')")); i++) await wait(200); }
 // a stage for title cards on top of the real page, a list of every sound, and faster demo games
 await ev(`(() => {
   window.heard = []; const play = Fun.play; Fun.play = (n) => heard.push([n, Date.now() / 1000]);
@@ -45,7 +46,7 @@ await ev(`(() => {
     #card code{font:24px ui-monospace,Menlo,monospace;background:#0009;padding:10px 18px;border-radius:8px;color:#a5d46f}
     #card .party{display:flex;gap:6px}#card .party svg{width:96px;height:96px;animation:hop .5s both cubic-bezier(.2,1.5,.4,1)}@keyframes hop{from{transform:translateY(70px);opacity:0}}
     #sub{position:fixed;left:50%;bottom:26px;translate:-50% 0;z-index:98;background:#15130ff2;color:#fff;font-size:24px;font-weight:600;border-radius:12px;padding:12px 24px;text-align:center;max-width:1000px;transition:opacity .3s}#sub:empty{opacity:0}
-    .aim{outline:4px solid #f0c04a!important;outline-offset:4px;border-radius:7px}\`;
+    .aim{outline:4px solid #f0c04a!important;outline-offset:4px;border-radius:7px}${PHONE ? '#card{padding:22px}#card h1{font-size:38px}#card h2{font-size:28px}#card p{font-size:19px}#card code{font-size:14px;padding:8px 10px}#card .party svg{width:52px;height:52px}#sub{font-size:16px;bottom:74px;width:340px;padding:10px 14px}' : ''}\`;
   document.head.append(c);
   const card = document.createElement('div'); card.id = 'card'; const sub = document.createElement('div'); sub.id = 'sub'; document.body.append(card, sub);
   window.party = () => '<div class="party">' + ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'].map((p, i) => icon(p).replace('<svg', '<svg style="animation-delay:' + i * .12 + 's"')).join('') + '</div>';
@@ -77,6 +78,20 @@ if (KIND == 'promo') {
   await wait(3200);
   await card('<h2>Three ways in</h2><p><b>Play</b> with safe standard rules.<br><b>Watch</b> demos, or a computer play.<br><b>Create</b> your own: say what you want to build.</p>', 4600, 'move');
   await card('PARTY<h1>Find the king.</h1><p>Mac, Linux, Windows and Android. Free and open source.</p><code>github.com/tarakramr99-rgb/AI-chess</code>', 5200, 'win');
+} else if (PHONE) {
+  await card('PARTY<h1>AI-chess on Android</h1><p>The whole game in your pocket. No computer needed.</p>', 3400, 'move');
+  await card('<span class="num">1</span><h2>Install</h2><p>Open the .apk file from the newest release and allow the installation.</p><code>github.com/tarakramr99-rgb/AI-chess</code>', 4600, 'move');
+  await clear(); await wait(500); await say('Try it first without AI: free, and nothing leaves your phone.'); await wait(1800);
+  await ev("document.querySelector('[data-practice]').scrollIntoView({ block: 'center', behavior: 'smooth' })"); await wait(900); await click('[data-practice]', 1100); await wait(1200);
+  await say(''); await card('<span class="num">2</span><h2>Play</h2><p>Answer the pawns, judge each move, and decide what runs.</p>', 3000, 'ask');
+  await demo('win', over, 3600);
+  await card('<span class="num">3</span><h2>Real games</h2><p>Paste a key from Anthropic, OpenAI, Gemini or OpenRouter in Setup.</p>', 3400, 'allow');
+  await ev("$('navsetup').click()"); await wait(900);
+  await ev("document.querySelectorAll('#page p.dim').forEach((p) => (p.innerHTML = p.innerHTML.replace(/This page forgets.*?password manager\\./, 'The key is stored only in this app on this device.')))"); // as in the app
+  await clear(); await say('Your key stays on your phone. It goes only to its own service.'); await wait(1200);
+  await ev("document.querySelector('[data-key]')?.closest('details').scrollIntoView({ block: 'center', behavior: 'smooth' })"); await wait(3400); await say('');
+  await card('<h2>Good to know</h2><p>What you type goes to the AI service you choose. <b>Privacy</b> in the game shows what leaves your phone.</p>', 4600, 'move');
+  await card('PARTY<h1>Your move.</h1><p>Free and open source.</p>', 3600, 'win');
 } else {
   await card('PARTY<h1>How to play AI-chess</h1><p>Install it, connect an AI, find the king</p>', 3600, 'move');
   await card('<span class="num">1</span><h2>Download</h2><p>Open the newest release on GitHub and take the file for your system.</p><code>github.com/tarakramr99-rgb/AI-chess/releases</code>', 5200, 'move');
@@ -114,7 +129,7 @@ if (KIND == 'promo') {
 const end = Date.now() / 1000;
 await cmd('Page.stopScreencast');
 // a still picture with a play button, for the README
-await card(KIND == 'promo' ? 'PARTY<h1>▶ Trailer</h1><p>1 minute, with sound</p>' : 'PARTY<h1>▶ How to play</h1><p>Install it, connect an AI, find the king</p>', 1500);
+await card(PHONE ? 'PARTY<h1>▶ On Android</h1><p>Install and play</p>' : KIND == 'promo' ? 'PARTY<h1>▶ Trailer</h1><p>1 minute, with sound</p>' : 'PARTY<h1>▶ How to play</h1><p>Install it, connect an AI, find the king</p>', 1500);
 fs.writeFileSync(path.join(ROOT, 'docs', KIND + '.jpg'), Buffer.from((await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64'));
 const heard = (await ev('heard')).map(([n, t]) => [n, t - t0]);
 

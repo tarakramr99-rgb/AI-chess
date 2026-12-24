@@ -122,4 +122,6 @@ So it separates careless from careful players. One game each cannot rank the two
 - A key pasted into an answer, or left inside a loaded file, is recognised and never sent to a model.
 - On a Mac, a command can no longer find out which files exist in the home folder.
 - Players are now told before their first real game what leaves their device and what nobody here can control. The full list is in PRIVACY.md.
+- Every failure of an AI service now says in plain words what happened and what to do. A test plays through 25 of them.
+- After a failure, a player can repair the key or choose another model, and the same game goes on. Before, it kept asking the old model.
 - Tools used to build the releases are now fixed to exact versions, so nobody can swap them.

@@ -28,9 +28,26 @@ def find(ui, text):
                 return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def left():
+    """The app is no longer on the screen. A crash of the app is a failure; if Android itself closed or covered it, open it again."""
+    crash = adb("logcat", "-d", "-b", "crash").decode("utf-8", "replace")
+    why = adb("logcat", "-d", "-s", "ActivityManager", "ActivityTaskManager", "lowmemorykiller", "chromium").decode("utf-8", "replace")
+    print("The app left the screen.", "\n".join([l for l in why.splitlines() if "aichess" in l or "ANR" in l][-12:]), flush=True)
+    if "org.aichess.game" in crash:
+        sys.exit("The app crashed:\n" + crash[-3000:])
+    opened.append(1)
+    if len(opened) > 3:
+        sys.exit("The app left the screen three times")
+    adb("shell", "am", "start", "-W", "-n", "org.aichess.game/.MainActivity")
+    time.sleep(8)
+
+
+opened = []
+
+
 def tap(*texts, seconds=60):
     """Tap the first of these texts that shows up, and say which it was. Scrolls a little when it is not in view."""
-    end, turn = time.time() + seconds, 0
+    end, turn, away = time.time() + seconds, 0, 0
     while time.time() < end:
         ui = screen()
         busy = find(ui, "Wait")  # the emulated phone itself is slow, not the game
@@ -39,6 +56,13 @@ def tap(*texts, seconds=60):
             adb("shell", "cmd", "statusbar", "collapse")
             time.sleep(5)
             continue
+        if "<node" in ui and "org.aichess.game" not in ui:
+            away += 1
+            if away > 2:
+                left()
+                away = 0
+            continue
+        away = 0
         bar = find(ui, "Moves")  # what lies under the bar at the bottom cannot be tapped
         for t in texts:
             p = find(ui, t)
@@ -56,7 +80,7 @@ def tap(*texts, seconds=60):
 
 
 adb("shell", "am", "start", "-W", "-n", "org.aichess.game/.MainActivity")
-tap("Try it without AI", seconds=120)
+tap("Try it without AI", seconds=240)
 time.sleep(2)
 shot("start")
 tap("Start game")

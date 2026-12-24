@@ -124,7 +124,7 @@ def change_setup(path, b):
             raise ValueError("%d games could not be deleted. Try again later." % left)
     elif path == "/api/setup/test":
         try:
-            providers.ask(settings.connection(b.get("id")), str(b.get("model", "")), "You test a connection.", "Set ok to true.",
+            providers.ask(settings.connection(str(b.get("id"))), str(b.get("model", "")), "You test a connection.", "Set ok to true.",
                           {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]})
         except providers.ProviderError as e:
             raise ValueError(str(e))
@@ -142,10 +142,23 @@ def learned(problem):
             "pool": [settings.label({"connection": c, "model": m}) for c, m in models], "most": train.most_parallel(models)}
 
 
+def _clean(x, keys):
+    """What a player typed or pasted, without keys and without characters that no file can hold."""
+    if isinstance(x, str):
+        x = x.encode("utf-8", "replace").decode().replace("\0", "")
+        for k in keys:
+            x = x.replace(k, "(key removed)")
+        return safe.hide(x)
+    if isinstance(x, list):
+        return [_clean(v, keys) for v in x]
+    return {k: _clean(v, keys) for k, v in x.items()} if isinstance(x, dict) else x
+
+
 def act(path, b):
     """Carry out one click. Returns what the page needs to show next."""
     if path != "/api/setup/connection":  # the only place where a key belongs
-        b = safe.hide(b)
+        b = _clean(b, settings.keys())
+    b = {k: v for k, v in b.items() if v is None or isinstance(v, {"rules": dict, "roles": dict, "move": int}.get(k, object))}  # the wrong kind counts as missing
     if path == "/api/quit" and APP:
         threading.Timer(.5, Handler.srv.shutdown).start()
         return {}
@@ -207,7 +220,7 @@ def act(path, b):
         GAMES[g.s["id"]] = g
         begin(g)
         return g.view()
-    g = get(b.get("id"))
+    g = get(str(b.get("id")))
     text = str(b.get("comment", ""))[:2000]
     if g.s["judge"] != "human" and path not in ("/api/stop", "/api/retry", "/api/rewind", "/api/teach"):
         raise IllegalMove("The computer is playing this game. Stop it and rewind to take over.")
@@ -243,6 +256,12 @@ def act(path, b):
                 raise IllegalMove("Nothing to retry.")
             if g.s["status"] == "error" and g.s["judge"] == "human":
                 g.s["status"] = "thinking"
+            if BACKEND.name == "live":  # the player may have repaired the setup or chosen another model meanwhile
+                old = g.s.get("setup") or {}
+                now = Live(setup=dict(settings.roles(), **({"judge": old["judge"]} if old.get("judge") else {})))  # who sits in your seat stays the same
+                if now.setup != old:
+                    g.backend = now
+                    g.s.update(setup=now.setup, models=now.models, mixed=True)
         begin(g)
     elif path == "/api/rewind":
         with g.lock:
@@ -286,12 +305,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Local use only."})
         try:
             self.reply(200, fn())
+        except RecursionError:
+            self.reply(400, {"error": "That is too deeply nested."})
         except (IllegalMove, ValueError) as e:
             self.reply(400, {"error": str(e)})
         except ConnectionError:
             pass
         except Exception as e:
-            self.reply(500, {"error": "Something unexpected went wrong: %r" % e})
+            self.reply(500, {"error": "Your disk is full. Make some space, then try again." if getattr(e, "errno", 0) == 28 else "Something unexpected went wrong. Your game is saved, so try again. (%r)" % e})
 
     def do_GET(self):
         path, _, q = self.path.partition("?")

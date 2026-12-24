@@ -23,7 +23,20 @@ postMessage(o); })()\`;
 let up = "refused"; try { parent.document.title; up = "OPEN"; } catch (e) {}
 new Worker(URL.createObjectURL(new Blob([src]))).onmessage = (e) => parent.postMessage({ probe: { ...e.data, up } }, '*');
 </script>`;
+// a stand-in for an AI service: first it refuses the key, then it answers with anything that fits the form
+let mode = 'refuse', calls_ = [];
+const fill = (s) => s.enum ? s.enum[0] : s.type == 'object' ? Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, fill(v)])) : s.type == 'array' ? [fill(s.items)] : s.type == 'string' ? 'Text' : s.type == 'boolean' ? true : 1;
+const service = async (q, r) => {
+  const head = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization', 'Content-Type': 'application/json' };
+  if (q.method == 'OPTIONS') { r.writeHead(204, head); return r.end(); }
+  let t = ''; for await (const x of q) t += x;
+  calls_.push(q.headers.authorization); const f = JSON.parse(t).response_format;
+  if (mode == 'refuse') { r.writeHead(401, head); return r.end('{"error": {"message": "Incorrect key"}}'); }
+  if (mode == 'broken') return q.socket.destroy();
+  r.writeHead(200, head); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(fill(f.json_schema.schema)) } }], usage: { prompt_tokens: 9, completion_tokens: 9 } }));
+};
 const server = http.createServer((q, r) => {
+  if (q.url.startsWith('/v1/')) return service(q, r);
   const n = q.url.split('?')[0].slice(1) || 'index.html', probe = n == 'probe.html', f = path.join(ROOT, probe ? 'runner.html' : n);
   if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream' });
@@ -86,6 +99,24 @@ const probe = await ev(`new Promise((ok) => { const f = document.createElement('
   addEventListener('message', (e) => { if (e.data.probe) ok(e.data.probe); }); f.src = './probe.html'; document.body.append(f); setTimeout(() => ok(null), 9000); })`);
 check('the locked page is really tested', !!probe && Object.keys(probe).length == 6);
 check('nothing gets out of the locked page', !!probe && Object.values(probe).every((v) => v == 'refused'), JSON.stringify(probe));
+// a real game with that service: a refused key, a lost connection, and then the same game goes on
+await ev("api('/api/practice', { on: false })");
+await ev(`api('/api/setup/connection', { id: 'other', url: '${url}v1', key: ' "wrong-key-123456" ' })`);
+await ev("api('/api/setup').then((x) => api('/api/setup/roles', { roles: Object.fromEntries(Object.keys(x.roles).map((k) => [k, { connection: 'other', model: 'm' }])) }))");
+await ev('start()');
+await ev("$('new').click()");
+check('a notice comes before the first real game', await ev("!!document.querySelector('dialog[open]')") && !calls_.length);
+await ev("document.querySelector('dialog .go').click()");
+await until("typeof s != 'undefined' && s?.status == 'error'");
+check('a refused key is explained', /paste a new key/.test(await ev("$('turn').innerText")) && calls_[0] == 'Bearer wrong-key-123456', await ev("$('turn').innerText.split('\\n').slice(0, 3).join(' | ')"));
+mode = 'broken'; await ev("document.querySelector('[data-p=\"/api/retry\"]').click()"); await wait(800); await until("s?.status == 'error' && !busy");
+check('a lost connection is explained', /can't be reached/.test(await ev("$('turn').innerText")));
+mode = 'fine'; await ev("document.querySelector('#turn [data-go=setup]').click()"); await until("!!document.querySelector('[data-key=other]')");
+await ev(`api('/api/setup/connection', { id: 'other', key: 'right-key-123456' })`);
+await ev('history.back()'); await until("s?.status == 'error'"); await ev("document.querySelector('[data-p=\"/api/retry\"]').click()");
+await until("s?.moves?.length > 0 && s.status != 'thinking'");
+check('the same game goes on with the new key', calls_.at(-1) == 'Bearer right-key-123456', await ev("s.moves[0].piece + ' ' + s.status"));
+check('the page never gets a key back', !/(wrong|right)-key/.test(await ev("Promise.all([api('/api/setup'), api('/api/home')]).then((x) => JSON.stringify([x, s]))")));
 check('no page errors', !errors.length, errors.join('; '));
 ws.close(); chrome.kill(); server.close();
 await wait(300);

@@ -1,6 +1,7 @@
 """Talk to a model and get back JSON that fits a schema. Standard library only."""
 import copy
 import functools
+import http.client
 import json
 import os
 import re
@@ -105,15 +106,44 @@ def send(url, data, headers):
         return e.code, e.read(3000)
 
 
+LATE = "Timed out: %s didn't answer within 3 minutes, so this model can't play right now. Try again, or choose another model in Setup."
+
+
+def why_not(name, code):
+    """An error number of a service in plain words, with what to do."""
+    if code in (401, 403):
+        return "%s refused the key. Open Setup and paste a new key. It may be mistyped, expired or not allowed to use this model." % name
+    if code == 402:
+        return "There is no credit left at %s. Add credit there, or choose another service in Setup." % name
+    if code == 404:
+        return "%s doesn't know this model or address. Check the model name in Setup." % name
+    if code == 413:
+        return "This was too much text for %s. Choose another model in Setup, or a smaller project." % name
+    if code == 429:
+        return "%s says: too many requests, or no credit left. Wait a minute and try again, or check your balance there." % name
+    if code in (408, 504):
+        return LATE % name
+    if code >= 500:
+        return "%s has a problem or is overloaded. That is not your fault. Try again in a few minutes, or choose another model in Setup." % name
+    if 300 <= code < 400:
+        return "%s sent the game to another address, which is not allowed because your key could end up there. Check the address in Setup." % name
+    return "%s didn't accept the request. Try again, or choose another model in Setup." % name
+
+
 def post(url, body, headers, name):
     try:
         code, raw = send(url, json.dumps(body).encode(), dict(headers, **{"Content-Type": "application/json", "User-Agent": "ai-chess"}))
-    except (urllib.error.URLError, OSError) as e:
-        raise ProviderError("%s cannot be reached: %s" % (name, getattr(e, "reason", e)))
+    except (OSError, http.client.HTTPException) as e:
+        why = getattr(e, "reason", e)
+        if isinstance(why, TimeoutError) or "timed out" in str(why) or "longer than 3 minutes" in str(why):
+            raise ProviderError(LATE % name)
+        here = re.match(r"http://(localhost|127\.|\[::1)", url)
+        raise ProviderError("%s can't be reached. %s (%s)" % (name, "Is it running on this computer?" if here else "Check your internet connection, then try again.", str(why)[:150]))
     if code != 200:
         msg = raw.decode("utf-8", "replace")
         try:
             j = json.loads(msg)
+            j = j[0] if isinstance(j, list) and j else j  # Gemini
             err = j.get("error", j)
             msg = err.get("message", msg) if isinstance(err, dict) else str(err)
         except (ValueError, AttributeError):
@@ -121,15 +151,19 @@ def post(url, body, headers, name):
         for v in " ".join(str(x) for x in headers.values()).split() + re.findall(r"[?&]key=([^&]+)", url):
             if len(v) > 7:  # some services repeat the key in their error
                 msg = msg.replace(v, "(key)")
-        why = {401: "The key was refused. ", 403: "Access was refused. ", 404: "The model or address was not found. ",
-               429: "Too many requests, or no credit left. "}.get(code, "")
-        x = ProviderError("%s: %s%s (HTTP %d)" % (name, why, msg[:300], code))
+        if code == 400:  # some services use this number for everything
+            code = 401 if re.search(r"api.?key", msg, re.I) else 402 if re.search(r"credit|billing", msg, re.I) else 400
+        msg = "" if re.match(r"\s*<", msg) else safe.hide(" ".join(msg.split()))[:300]  # a web page instead of a message helps nobody
+        x = ProviderError("%s (HTTP %d%s)" % (why_not(name, code), code, ": " + msg if msg else ""))
         x.code = code
         raise x
     try:
-        return json.loads(raw)
+        r = json.loads(raw)
     except (ValueError, RecursionError):
-        raise ProviderError("%s sent an unreadable reply." % name)
+        r = None
+    if not isinstance(r, dict):
+        raise ProviderError("%s sent an unreadable reply. Check its address in Setup, or try again." % name)
+    return r
 
 
 def use(read, wrote, cached=0, usd=0, window=0):
@@ -151,7 +185,7 @@ def claude_code(c, model, system, prompt, schema):
         try:
             p = subprocess.run(cmd + [rules], input=prompt, capture_output=True, text=True, cwd=t, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
-            raise ProviderError("Claude Code took longer than 3 minutes.")
+            raise ProviderError(LATE % "Claude Code")
     try:
         r = json.loads(p.stdout)
     except ValueError:
@@ -197,7 +231,7 @@ def codex(c, model, system, prompt, schema):
         try:
             p = subprocess.run(cmd + ["-"], input="RULES\n%s\n\nEND OF THE RULES\n\n%s" % (system, prompt), capture_output=True, text=True, cwd=t, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
-            raise ProviderError("Codex took longer than 3 minutes.")
+            raise ProviderError(LATE % "Codex")
         why, used = "", {}
         for line in p.stdout.splitlines():
             try:
@@ -275,4 +309,6 @@ def ask(c, model, system, prompt, schema):
         except (ValueError, RecursionError) as e:
             more = "\n\nYour previous reply was not usable: %s. Reply again and follow the format exactly." % e
             why = str(e)
-    raise ProviderError("%s did not follow the answer format: %s" % (model, why))
+        except (AttributeError, KeyError, IndexError, TypeError, OverflowError) as e:
+            raise ProviderError("%s sent an unexpected reply (%s). Try again, or choose another model in Setup." % (c.get("name", model), type(e).__name__))
+    raise ProviderError("%s didn't give a usable answer twice in a row, so it can't play this move. Try again, or choose a stronger model in Setup. (%s)" % (model, why[:200]))

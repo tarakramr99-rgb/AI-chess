@@ -1,9 +1,11 @@
 """Your connections, keys and choices. Kept outside the project, readable only by you, and never put into a game."""
 import json
 import os
+import re
 import threading
 import urllib.parse
 
+from . import safe
 from .config import MODELS
 
 FILE = os.path.expanduser(os.environ.get("AICHESS_CONFIG", "~/.config/ai-chess/settings.json"))
@@ -52,7 +54,7 @@ def connection(cid):
     mine = load()["connections"].get(cid, {})
     c = dict(CONNECTIONS[cid], id=cid)
     c["url"] = mine.get("url") or c.get("url", "")
-    c["key"] = mine.get("key") or (os.environ.get(c["env"], "") if c.get("env") and not mine.get("url") else "")
+    c["key"] = mine.get("key") or tidy_key(os.environ.get(c["env"], "") if c.get("env") and not mine.get("url") else "")
     return c
 
 
@@ -81,21 +83,42 @@ def good_url(url):
     return url.rstrip("/")
 
 
+STARTS = (("sk-ant-", "anthropic"), ("sk-or-", "openrouter"), ("sk-proj-", "openai"), ("AIza", "gemini"))
+PAID = ("anthropic", "openai", "gemini", "openrouter")
+
+
+def tidy_key(key):
+    """What people paste around a key: spaces, quotes, `Bearer`, or NAME=."""
+    key = re.sub(r"^(?:export\s+)?[A-Z_]{3,40}\s*=\s*|^bearer\s+", "", str(key).strip(), flags=re.I if str(key).strip()[:6].lower() == "bearer" else 0)
+    return key.strip().strip("\"'`").strip()
+
+
+def keys():
+    """Every key this player uses, so that the game can keep them out of texts."""
+    out = [c.get("key") for c in load()["connections"].values() if isinstance(c, dict)] + [os.environ.get(c["env"]) for c in CONNECTIONS.values() if c.get("env")]
+    return [k for k in out if k and len(k) > 7]
+
+
 def set_connection(cid, url=None, key=None):
     if not isinstance(cid, str) or CONNECTIONS.get(cid, {}).get("kind") not in ("anthropic", "openai"):
         raise ValueError("This connection has nothing to set.")
     with LOCK:
         s = load()
         c = s["connections"].setdefault(cid, {})
+        if url is not None and (safe.KEY.search(str(url)) or any(k in str(url) for k in keys())):
+            raise ValueError("There is a key in the address. Put it in the field for the key.")
         if url is not None and cid in ("other", "ollama", "lmstudio"):
             url = good_url(url) if url.strip() else ""
             if url != (c.get("url") or CONNECTIONS[cid]["url"]):
                 c.pop("key", None)  # a key belongs to one address only
             c["url"] = url
         if key is not None:
-            key = key.strip()
+            key = tidy_key(key)
+            other = next((CONNECTIONS[o]["name"] for start, o in STARTS if key.startswith(start)), None)
+            if key and other and cid in PAID and other != CONNECTIONS[cid]["name"]:
+                raise ValueError("This looks like a key for another service: %s. It was not saved." % other)
             if any(ch.isspace() for ch in key) or len(key) > 500 or not key.isascii():
-                raise ValueError("That does not look like a key.")
+                raise ValueError("That does not look like a key. Copy it again at the service, without other text. It was not saved.")
             c["key"] = key
         save(s)
 
@@ -107,6 +130,8 @@ def set_roles(new):
             if r not in ROLES or not isinstance(v, dict) or v.get("connection") not in CONNECTIONS:
                 raise ValueError("Unknown role or connection.")
             model = str(v.get("model", "")).strip()
+            if "(key removed)" in model:
+                raise ValueError("That is a key, not a model name. Put it in step 2.")
             if not model or len(model) > 120 or model.startswith("-") or not model.isprintable():
                 raise ValueError("Enter a model name for: " + ROLES[r])
             s["roles"][r] = {"connection": v["connection"], "model": model}
