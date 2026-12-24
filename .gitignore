@@ -1,0 +1,4 @@
+__pycache__/
+.DS_Store
+# Players' names, answers and games stay on this computer
+data/

@@ -1,0 +1,29 @@
+# How AI-chess was built
+
+One entry per working session: what was wanted, what changed, what we learned. Small changes are in the Git commits.
+
+## 2026-12-24: the idea and version 1
+**The idea.** Make AI coding understandable by turning it into chess. Haiku pawns ask questions, Sonnet pieces make tool calls, the queen is bash, and the king is the final run. Opus plays White. The human plays Black without pieces and judges how clear each move is. The king has vanished, and he is found when the program passes every check. After a failed run there are three repair moves; if the king then fails again it is stalemate. Nobody loses.
+
+**Added during the same talk**
+- An Opus engine with best, second and third best moves, a shared score and mate-in-N.
+- Elo, so beginners and experts both get a fair game.
+- A web app that friends could use later, with dictated feedback and a choice of problems.
+- Older and smaller Claude models as practice players, and repairing a failed line where it went wrong.
+- A database built from human solutions, beginner work included.
+
+**Design choices**
+- Models propose and our code executes, which keeps every move visible, checkable and replayable.
+- The human judges clarity; the engine judges quality.
+- Mate-in-N is counted from milestones, never guessed by a model.
+- Rewinding makes a new branch, so no game is lost.
+- Only the Python standard library is used, so there is nothing to install.
+
+**Problems found and fixed**
+- Scripted games ran the king forever when no moves were left. That is now stalemate.
+- The sandbox blocked the queen from her own folder.
+- In the first live game White asked the user nothing. The opening move is now always a pawn.
+- A player who did not understand a question could only answer it, which counted as "clear". There is now a button for that.
+- On a phone, the engine panel pushed your turn down the page. Your turn now comes first.
+
+This first version was built in one session before Git was set up, so it is one commit.
