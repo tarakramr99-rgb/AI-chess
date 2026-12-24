@@ -112,7 +112,7 @@ So it separates careless from careful players. One game each cannot rank the two
 **An engine that learns**
 - The plan was a thousand games between computers. One real game costs about half a dollar, so the engine first learns from the games people play anyway, for free. Training by computers is optional and has a cost limit.
 - How to play shows a picture of the board for every step, Privacy shows what goes where, and the sound button is a speaker.
-- The game screen has a shorter answer card, panels with tabs that you can resize and fold, and three layouts to choose from.
+- The game screen has a shorter answer card, panels with tabs that you can resize and fold, and three layouts that every player can choose from: Focus, Columns and All in view.
 - A new trailer.
 - CSV files are shown as a table instead of raw text.
 - A Back button and the browser's own Back work on every page, and half-written text is kept.

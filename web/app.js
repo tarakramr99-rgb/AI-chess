@@ -214,6 +214,11 @@ function rules() {
   <div class="card"><h3>Rows are progress</h3><p>The higher a piece stands, the further the work is. Columns mean nothing, so no square is a wrong one.</p></div>
   <div class="card"><h3>A picture, not real chess</h3><p>Pieces move by the rules of chess, and a pawn steps out of the way first. But White moves several times in a row, and you answer instead of moving.</p></div>
   <div class="card"><h3>The bar is a shared score</h3><p>High means you are both close to a working program that you understand. <strong>Mate in 3</strong> means at least three more moves.</p></div></div>
+  <h2 class="part">Your screen, your way</h2><div class="hows small">
+  <div class="card"><h3>Focus</h3><p>The calmest one, with a big board. ${window.PHONE ? 'Three tabs at the bottom.' : 'Everything else shares one panel with tabs.'}</p></div>
+  <div class="card"><h3>Columns</h3><p>${window.PHONE ? 'Every panel has its own tab.' : 'Code, terminal and moves are all visible beside the board.'}</p></div>
+  <div class="card"><h3>All in view</h3><p>${window.PHONE ? 'One long page. Open only the panels you want.' : 'Moves and engine are always visible, with a smaller board.'}</p></div></div>
+  <p class="dim" style="margin-top:10px">Change it with the three small pictures at the top of a game.${window.PHONE ? '' : ' Drag a border to resize a panel, double-click the border to reset it, and use the arrow on a panel to fold it.'}</p>
   <div class="row"><button class="go" data-go="start">Start a game</button><button data-go="demos">Watch a demo game</button></div>`, 'How to play', 'rules');
 }
 const dot = (n, ok) => `<b class="${ok ? 'done' : ''}">${ok ? '✓' : n}</b>`;
@@ -639,7 +644,11 @@ async function teach(body, b) {
   try { const n = await api('/api/teach', { id: g, ...body }); if (now()) { quizPick = null; turnKey = ''; show(n); } } catch (e) { fail(e); if (now()) { turnKey = ''; draw(); } }
 }
 const thrift = (r) => !r.tokens ? '' : `<details class="thrift" open><summary><strong>How economical was it?</strong> ${count(r.tokens)} tokens in ${s.moves.length} moves</summary>${r.usual_tokens ? `<p>Your usual winning game here: ${count(r.usual_tokens)}.</p>` : ''}${r.tips?.length ? `<ul>${r.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>No wasted steps found.</p>'}<p class="dim">This doesn't change your Elo. A clear, working program comes first, and asking for an explanation is never waste.</p></details>`;
-const looks = () => { $('looks').hidden = !s; $('looks').innerHTML = 'Layout ' + Object.entries(Layout.LOOKS).map(([k, x], i) => `<button data-look="${k}" title="${x.name}" class="${$('game').dataset.look == k ? 'on' : ''}">${i + 1}</button>`).join(''); }; // only for choosing one
+const LOOK = { a: 'M8.500 3v14M15.500 3v14M8.500 11h7', b: 'M12 3v14M12 8h10', c: 'M8.500 3v14M15.500 3v14M2 12h6.500' }; // a tiny drawing of each layout
+const looks = () => {
+  $('looks').hidden = !s;
+  $('looks').innerHTML = Object.entries(Layout.LOOKS).map(([k, x]) => { const on = $('game').dataset.look == k; return `<button data-look="${k}" title="Layout: ${x.name}" aria-label="Layout: ${x.name}" aria-pressed="${on}" class="${on ? 'on' : ''}"><svg viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="${LOOK[k]}"/></svg></button>`; }).join('');
+};
 function draw() { looks(); Layout.follow(); players(); board(); turn(); moves(); engine(); term(); health(); loadFiles(); }
 function poll() {
   clearTimeout(timer);
@@ -763,8 +772,8 @@ document.addEventListener('keydown', (e) => { if (e.key == 'Escape' && !$('over'
 const Layout = (() => {
   const NAMES = { code: 'Code', term: 'Terminal', list: 'Moves', eng: 'Engine' };
   const LOOKS = {
-    a: { name: 'Columns', wide: { work: [['code'], ['term']], side: [['list', 'eng']] }, phone: { tabs: [['code'], ['term'], ['list'], ['eng']] } },
     b: { name: 'Focus', wide: { side: [['code', 'term', 'list', 'eng']] }, phone: { tabs: [['code', 'term'], ['list', 'eng']] } },
+    a: { name: 'Columns', wide: { work: [['code'], ['term']], side: [['list', 'eng']] }, phone: { tabs: [['code'], ['term'], ['list'], ['eng']] } },
     c: { name: 'All in view', wide: { boardcol: [['eng']], work: [['code', 'term']], side: [['list']] }, phone: { stack: [['code'], ['term'], ['list'], ['eng']] } } };
   const kept = {}, el = (id) => kept[id] ||= document.getElementById(id), pane = (p) => el(p + 'pane'), GAP = 14; // kept: a panel can't be looked up while it is being moved
   let look, size, mine, on = {}, seen = '';

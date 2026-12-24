@@ -99,6 +99,7 @@ python3 play.py --mock
 - **Model health:** see tokens, calls, time and how full the AI's memory is, and get tips for using AI economically.
 - **Go back:** rewind to any move and try another line.
 - **Elo:** one scale for people and models, based on how well you steer and understand. Games with your own rules, models or code are unrated.
+- **Arrange the screen:** choose Focus, Columns or All in view with the three small pictures at the top of a game. On a computer you can also resize and fold the panels.
 
 ## Android version
 
