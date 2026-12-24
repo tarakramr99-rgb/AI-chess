@@ -39,10 +39,10 @@ This first version was built in one session before Git was set up, so it is one 
 
 **Check of the Elo.** Three real games on Titanic, one each, all checkmate:
 
-| Player | Worth of the game (0-1) |
-|---|---|
-| Clicks through without thinking | 0.42 |
-| Claude Haiku 4.5 | 0.94 |
-| Claude Opus 5.6 | 0.98 |
+| Player | Worth of the game (0-1) | With the stricter formula of part 3 |
+|---|---|---|
+| Clicks through without thinking | 0.42 | 0.10 |
+| Claude Haiku 4.5 | 0.94 | 0.90 |
+| Claude Opus 5.6 | 0.98 | 0.97 |
 
 So it separates careless from careful players. One game each cannot rank the two models.

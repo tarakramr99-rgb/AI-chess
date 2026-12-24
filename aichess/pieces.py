@@ -2,7 +2,7 @@
 import os
 import re
 
-from . import sandbox
+from . import safe, sandbox
 
 STR, INT = {"type": "string"}, {"type": "integer"}
 COMMON = {"plain_explanation": STR, "expected_result": STR}
@@ -37,27 +37,24 @@ def _path(ws, name):
     return p
 
 
-def _lines(path):
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read().splitlines()
+def _lines(ws, name):
+    return safe.text(ws, name).splitlines()
 
 
 def execute(piece, a, ws):
     """Do the move for real. Returns (exit_code, output)."""
     try:
         if piece == "bishop":
-            all_ = _lines(_path(ws, a["file"]))
+            all_ = _lines(ws, a["file"])
             i = max(1, a["start"])
             part = all_[i - 1:i - 1 + max(1, min(a["count"], 60))]
             out = "%s has %d lines\n" % (a["file"], len(all_)) + "\n".join("%d: %s" % (i + k, l) for k, l in enumerate(part))
             return 0, out[:CLIP]
         if piece == "knight":
             rx, hits, total = re.compile(a["pattern"]), [], 0
-            names = sorted(os.listdir(ws)) if a["file"] in ("*", "") else [a["file"]]
+            names = safe.names(ws) if a["file"] in ("*", "") else [a["file"]]
             for n in names:
-                if os.path.isdir(os.path.join(ws, n)):
-                    continue
-                for k, l in enumerate(_lines(_path(ws, n)), 1):
+                for k, l in enumerate(_lines(ws, n), 1):
                     if rx.search(l):
                         total += 1
                         if len(hits) < 30:
@@ -65,12 +62,13 @@ def execute(piece, a, ws):
             return 0, ("%d matching lines\n" % total + "\n".join(hits))[:CLIP]
         if piece == "rook":
             p = _path(ws, a["file"])
+            if os.path.islink(os.path.join(ws, a["file"])):
+                raise ValueError("%s is a link" % a["file"])
             if os.path.basename(p) in ("train.csv", "test.csv"):
                 raise ValueError("the data files are read-only")
             text = a["text"]
             if a["old"]:
-                with open(p, encoding="utf-8") as f:
-                    cur = f.read()
+                cur = safe.text(ws, a["file"])
                 if cur.count(a["old"]) != 1:
                     raise ValueError("the passage to replace was found %d times, not once" % cur.count(a["old"]))
                 text = cur.replace(a["old"], a["text"])
@@ -80,6 +78,6 @@ def execute(piece, a, ws):
         if piece == "queen":
             code, out = sandbox.run(["/bin/bash", "-c", a["command"]], ws, 30)
             return code, out[-CLIP:] or "(no output)"
-    except (OSError, ValueError, re.error) as e:
+    except (OSError, ValueError, re.error, sandbox.NoSandbox) as e:
         return 2, "Move failed: %s" % e
     raise AssertionError(piece)

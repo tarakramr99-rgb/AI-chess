@@ -196,6 +196,20 @@ class Rules(unittest.TestCase):
             self.assertIn(play(Mock(i)).s["status"], ("checkmate", "stalemate"))
         self.assertEqual(store.read(store.path("players.json"), {}), {})
 
+    def test_links_cannot_leak_files(self):
+        g = Game.new(Mock(), judge="computer", sync=True)
+        os.symlink(os.path.abspath(__file__), os.path.join(g.ws, "solution.py"))
+        self.assertIsNone(g._hash())
+        self.assertFalse(g.milestones()["code"])
+        self.assertEqual(pieces.execute("bishop", {"file": "solution.py", "start": 1, "count": 5}, g.ws)[0], 2)
+        self.assertEqual(pieces.execute("rook", {"file": "solution.py", "old": "", "text": "x"}, g.ws)[0], 2)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Mac only")
+    def test_cannot_start_programs_outside(self):
+        with tempfile.TemporaryDirectory() as t:
+            for cmd in ("open -a Calculator", "osascript -e 'tell application \"Finder\" to get name'"):
+                self.assertNotEqual(sandbox.run(["/bin/bash", "-c", cmd], t)[0], 0, cmd)
+
     def test_sandbox_and_paths(self):
         with tempfile.TemporaryDirectory() as t:
             for cmd in ("head -c1 %s" % os.path.abspath(__file__), "echo x > /private/tmp/aichess_escape",

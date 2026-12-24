@@ -10,7 +10,7 @@ import sys
 import uuid
 from collections import defaultdict
 
-from aichess import store
+from aichess import safe, store
 from aichess.config import ROOT
 
 COMMUNITY = os.path.join(ROOT, "community")
@@ -56,7 +56,10 @@ def pack(gid):
     g["moves"] = [pick(m, MOVE) for m in s["moves"]]
     g["result"] = pick(s["result"], RESULT)
     g["transcript"] = [json.loads(l) for l in read_text(os.path.join(d, "events.jsonl")).splitlines()]
-    g["solution"] = read_text(os.path.join(d, "workspace", "solution.py"))
+    try:
+        g["solution"] = safe.text(os.path.join(d, "workspace"), "solution.py")
+    except (OSError, ValueError):
+        g["solution"] = ""
     if s["judge"] != "human":
         return clean(g, "")
     with store.players() as p:

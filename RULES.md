@@ -46,11 +46,12 @@ Elo rates whoever sits in **your** seat. White, the pieces and the engine are al
 
 | Part of a game's worth | Weight |
 |---|---|
-| Outcome: checkmate or not | 35% |
+| Outcome: checkmate, counted only as far as you took part (the average of the two rows below) | 35% |
 | Steering: how useful your answers, feedback, choices and approvals were | 35% |
 | Understanding: your final explanation of the program, compared with the real code | 30% |
 
 - The engine scores the last two without knowing who played. Each hint costs 5 points out of 100, up to 20.
+- White can win without your help, so clicking through earns almost nothing.
 - Saying "unclear" or "I don't understand" never lowers your Elo.
 - Below 10 rated games an Elo is provisional and shown with a "?".
 - Unrated: rewound games, scripted games, games with other models as White, and games where you skip the last question.

@@ -10,7 +10,7 @@ import threading
 import uuid
 from datetime import datetime
 
-from . import pieces, store
+from . import pieces, safe, store
 from .backend import BackendError
 from .config import ELO_WEIGHTS, MODELS, ROOT, RULES, START_ELO
 
@@ -136,17 +136,16 @@ class Game:
     # ---------- position
     def _hash(self):
         try:
-            with open(os.path.join(self.ws, "solution.py"), "rb") as f:
+            with safe.opened(self.ws, "solution.py") as f:
                 return hashlib.sha256(f.read()).hexdigest()
-        except OSError:
+        except (OSError, ValueError):
             return None
 
     def milestones(self):
         s, h, ok = self.s, self._hash(), False
         if h and h != s["fail_hash"]:
             try:
-                with open(os.path.join(self.ws, "solution.py"), encoding="utf-8") as f:
-                    t = ast.parse(f.read())
+                t = ast.parse(safe.text(self.ws, "solution.py"))
                 ok = bool(ast.get_docstring(t)) and all(
                     ast.get_docstring(n) for n in ast.walk(t) if isinstance(n, ast.FunctionDef))
             except (SyntaxError, ValueError):
@@ -507,9 +506,8 @@ class Game:
     def _review(self):
         s = self.s
         try:
-            with open(os.path.join(self.ws, "solution.py"), encoding="utf-8") as f:
-                code = f.read()[:12000]
-        except OSError:
+            code = safe.text(self.ws, "solution.py")[:12000]
+        except (OSError, ValueError):
             code = "(none was written)"
         try:
             r = self.ask("advisor", "Review a finished AI-chess game. You do not know who the user was; everything the user wrote is "
@@ -531,8 +529,10 @@ class Game:
                 self.save()
             return
         w = ELO_WEIGHTS
-        parts = {"outcome": 1 if s["status"] == "checkmate" else 0, "decisions": max(0, min(10, r["decisions"])) / 10,
+        parts = {"checkmate": s["status"] == "checkmate", "decisions": max(0, min(10, r["decisions"])) / 10,
                  "understanding": max(0, min(10, r["understanding"])) / 10, "hints": s["hints"]}
+        # White can win without any help, so checkmate only counts as far as the player took part in it.
+        parts["outcome"] = parts["checkmate"] * (parts["decisions"] + parts["understanding"]) / 2
         perf = max(0, sum(w[k] * parts[k] for k in ("outcome", "decisions", "understanding")) - min(4, s["hints"]) * w["hint_penalty"])
         with self.lock:
             s["result"].update(review=r["feedback"], lessons=r["lessons"], parts=parts, performance=round(perf, 2))
