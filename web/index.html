@@ -24,15 +24,19 @@
 <header id="top">
   <button class="logo" id="home" title="Start page"><svg><use href="#knight"/></svg>AI-chess</button>
   <span id="where"></span>
-  <nav><button data-go="rules">How to play</button><button data-go="setup" id="navsetup">Setup</button></nav>
+  <nav><button id="sound" aria-pressed="true">Sound on</button><button data-go="rules">How to play</button><button data-go="setup" id="navsetup">Setup</button><button id="quit" hidden>Quit</button></nav>
 </header>
 <p id="err" role="alert"></p>
 <main id="page"></main>
 <main id="game" hidden>
   <section id="boardcol">
     <div class="player" id="black"></div>
+    <p id="goal"></p>
+    <p id="caption" role="status" hidden></p>
     <div id="play"><div id="bar" role="img"><i id="fill"></i><span id="ev"></span></div><div id="board" role="img"></div></div>
     <div class="player" id="white"></div>
+    <ol id="stages" aria-label="What the rows of the board mean"></ol>
+    <details id="health"></details>
   </section>
   <section id="work">
     <div class="pane" id="codepane"><div class="head"><h2>Code</h2><div id="files" role="tablist"></div></div><div id="code" tabindex="0"></div></div>
@@ -45,6 +49,9 @@
   </section>
   <nav id="tabs"><button data-tab="play" class="on">Play</button><button data-tab="code">Code</button><button data-tab="term">Terminal</button><button data-tab="moves">Moves</button><button data-tab="eng">Engine</button></nav>
 </main>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overt" hidden></div>
+<script src="/fun.js"></script>
+<script src="/demo.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
