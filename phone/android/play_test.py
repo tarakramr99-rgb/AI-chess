@@ -79,6 +79,8 @@ def tap(*texts, seconds=60):
     sys.exit("Not found on the screen: " + ", ".join(texts))
 
 
+# The slow emulator's own home screen may freeze and cover the game with a dialog. If the game itself freezes or crashes, the taps below still fail.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("shell", "am", "start", "-W", "-n", "org.aichess.game/.MainActivity")
 tap("Try it without AI", seconds=240)
 time.sleep(2)
